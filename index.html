@@ -558,17 +558,19 @@ const WEAPONS = {
 };
 // ===== 状態 =====
 let scene = 'title', sceneT = 0, G = null, bgT = 0, bgScroll = 0;
-// 難易度。ふつう＝前の強さ程度、激ムズ＝最高難度
+// 難易度。ふつう＝控えめ、大弾幕＝弾は画面を埋めるほど多いが遅く、当たり判定は小さい（見て避けて楽しむ）
 const DIFFS = {
   normal: { name: 'ふつう', sub: '定時派', z0: 0.3, z1: 0.8, sp0: 0.95, sp1: 0.8, bossHp: 1.0, midHp: 1.1, spd: 1.0, midSpd: 1.0, ft: 1.0, aim: 2.4, midAim: 2.8, rage2: false, rageAt: 0.35, dumpMin: 8, dumpMax: 11, dumpN: 1, bullet: 0.9, bombs: 4, hiKey: 'kusoge3_hi', col: '#2f8bff' },
-  hard: { name: '激ムズ', sub: '社畜', z0: 0.5, z1: 1.0, sp0: 0.8, sp1: 0.72, bossHp: 1.4, midHp: 1.5, spd: 1.15, midSpd: 1.1, ft: 0.82, aim: 1.25, midAim: 1.6, rage2: true, rageAt: 0.5, dumpMin: 5, dumpMax: 7.5, dumpN: 2, bullet: 1.0, bombs: 3, hiKey: 'kusoge3_hi_hard', col: '#ff2d6a' },
+  hard: { name: '大弾幕', sub: '社畜', z0: 0.5, z1: 1.0, dens: 1.9, sp0: 0.85, sp1: 0.75, bossHp: 1.2, midHp: 1.3, spd: 0.95, midSpd: 0.95, ft: 0.72, aim: 3.2, midAim: 3.6, rage2: true, rageAt: 0.5, dumpMin: 10, dumpMax: 14, dumpN: 1, bullet: 0.74, bombs: 4, hit: 0.55, hitR: 1.6, graze: 2, hiKey: 'kusoge3_hi_danmaku', col: '#ff2d6a' },
 };
 let diff = 'normal';
 const DF = () => DIFFS[diff];
 const hiOf = k => +LS.get(DIFFS[k].hiKey) || 0;
 // ザコの弾の多さ（4月は少なく、3月に向けて増える）
 const ZF = () => DF().z0 + (DF().z1 - DF().z0) * LV() / 4;
-const zn = n => Math.max(1, Math.round(n * ZF()));
+const zn = n => Math.max(1, Math.round(n * ZF() * (DF().dens || 1)));
+// ボスの弾の数（大弾幕では倍近く）
+const dn = n => Math.round(n * (DF().dens || 1));
 const keys = {};
 const ptrs = new Map();
 let endFx = [];
@@ -898,14 +900,14 @@ function update(rdt) {
     b.x += b.vx * dt; b.y += b.vy * dt;
   }
   g.eb = g.eb.filter(b => b.x > -30 && b.x < W + 30 && b.y > -40 && b.y < H + 30);
-  const hitR = 2.5;
+  const hitR = DF().hitR || 2.5, hitK = DF().hit || 0.8;
   if (!g.bossDead) {
     for (const b of g.eb) {
-      const rr = (b.txt ? 6 : b.r * 0.8) + hitR, d2 = (b.x - P.x) ** 2 + (b.y - P.y) ** 2;
+      const rr = (b.txt ? 6 * hitK / 0.8 : b.r * hitK) + hitR, d2 = (b.x - P.x) ** 2 + (b.y - P.y) ** 2;
       if (g.barrier > 0 && d2 < (rr + 17) ** 2) { b.dead = true; blockShot(b.x, b.y); continue; }
       if (P.inv <= 0 && d2 < rr * rr) { playerHit(); break; }
       if (!b.gz && d2 < (rr + 13) ** 2) {
-        b.gz = 1; g.graze++; g.dayGraze++; g.score += 20;
+        b.gz = 1; g.graze++; g.dayGraze++; g.score += 20 * (DF().graze || 1);
         g.fx.push({ x: P.x + rnd(-6, 6), y: P.y + rnd(-6, 6), vx: rnd(-90, 90), vy: rnd(-90, 90), life: 0.25, col: '#fff', sz: 2 });
         if (g.grazeT <= 0) { g.grazeT = 0.07; sfx(1800, 0.03, 'square', 0.015); }
         if (g.dayGraze % 50 === 0) addText(P.x, P.y - 36, 'ギリギリ回避 ×' + g.dayGraze, '#bff', 12, 1);
@@ -1231,39 +1233,40 @@ function updateBoss(B, dt) {
   B.ft -= dt;
   if (B.pat && B.ft <= 0 && B.patT > 0.5) {
     switch (B.pat) {
-      case 'fan': fan(B.x, B.y, aim(B.x, B.y), 7 + dd * 2, 1.2 + dd * 0.1, 150, { col: 'pink' }); B.ft = 0.45 / rage; if (B.sub++ % 2) fire(B.x, B.y, aim(B.x, B.y), 120, { txt: pick(W2), col: 'red' }); break;
-      case 'ring': ring(B.x, B.y, 16 + dd * 4, B.sub++ * 0.14, 115, { col: B.sub % 2 ? 'blue' : 'purple' }); B.ft = 0.38 / rage; break;
+      case 'fan': fan(B.x, B.y, aim(B.x, B.y), dn(7 + dd * 2), 1.2 + dd * 0.1, 150, { col: 'pink' }); B.ft = 0.45 / rage; if (B.sub++ % 2) fire(B.x, B.y, aim(B.x, B.y), 120, { txt: pick(W2), col: 'red' }); break;
+      case 'ring': ring(B.x, B.y, dn(16 + dd * 4), B.sub++ * 0.14, 115, { col: B.sub % 2 ? 'blue' : 'purple' }); B.ft = 0.38 / rage; break;
       case 'spiral': {
-        const arms = 2 + Math.min(3, dd);
+        const arms = dn(2 + Math.min(3, dd));
         for (let i = 0; i < arms; i++) fire(B.x, B.y, B.ang + i * Math.PI * 2 / arms, 125, { col: 'yellow', r: 3.5 });
         for (let i = 0; i < arms; i++) fire(B.x, B.y, -B.ang * 0.8 + i * Math.PI * 2 / arms, 95, { col: 'pink', r: 3.5 });
         B.ang += 0.2; B.ft = 0.075 / rage; break;
       }
-      case 'flower': ring(B.x, B.y, 20 + dd * 3, B.ang + B.sub * 0.3, 280, { col: 'green', acc: -360, min: 20, turn: 160, r: 4.5 }); B.sub++; B.ft = 0.9 / rage; break;
+      case 'flower': ring(B.x, B.y, dn(20 + dd * 3), B.ang + B.sub * 0.3, 280, { col: 'green', acc: -360, min: 20, turn: 160, r: 4.5 }); B.sub++; B.ft = 0.9 / rage; break;
       case 'curtain': {
-        for (let i = 0; i < 2; i++) { const x = (B.sub * 37 + i * 180) % W; fire(x, 40, Math.PI / 2 + Math.sin(B.t * 3 + i) * 0.25, 110, { col: 'blue', r: 3.5 }); }
+        for (let i = 0, nc = dn(2); i < nc; i++) { const x = (B.sub * 37 + i * W / nc) % W; fire(x, 40, Math.PI / 2 + Math.sin(B.t * 3 + i) * 0.25, 110, { col: 'blue', r: 3.5 }); }
         B.sub++; B.ft = 0.06 / rage;
         if (B.sub % 12 === 0) fan(B.x, B.y, aim(B.x, B.y), 3, 0.25, 170, { col: 'red', r: 5 });
         break;
       }
       case 'rain':
         fire(rnd(10, W - 10), 50, Math.PI / 2 + rnd(-0.15, 0.15), rnd(90, 140), { txt: pick(W2), col: pick(['red', 'purple', 'blue']) });
+        for (let i = 1; i < dn(1); i++) fire(rnd(10, W - 10), 40, Math.PI / 2 + rnd(-0.2, 0.2), rnd(80, 120), { col: pick(['blue', 'purple']), r: 3.5 });
         if (B.sub++ % 3 === 0) fan(B.x, B.y, aim(B.x, B.y), 5, 0.5, 150, { col: 'pink' });
         B.ft = 0.16 / rage; break;
       case 'nego':
         // 値下げ交渉：止まってから自機に向かう金色の弾＋大きな文字弾
-        ring(B.x, B.y, 14 + dd * 2, B.sub * 0.2, 220, { col: 'yellow', acc: -300, min: 15, turn: 140, r: 4 });
+        ring(B.x, B.y, dn(14 + dd * 2), B.sub * 0.2, 220, { col: 'yellow', acc: -300, min: 15, turn: 140, r: 4 });
         fire(B.x, B.y, aim(B.x, B.y), 90, { txt: pick(W2), col: 'yellow' });
         B.sub++; B.ft = 0.85; break;
       case 'rage':
         // 怒鳴り散らし：狙い撃ちの連射
-        fan(B.x, B.y, aim(B.x, B.y) + rnd(-0.1, 0.1), 3 + Math.min(2, dd), 0.3, 190, { col: 'red', r: 3.5 });
+        fan(B.x, B.y, aim(B.x, B.y) + rnd(-0.1, 0.1), dn(3 + Math.min(2, dd)), 0.3 * (DF().dens || 1), 190, { col: 'red', r: 3.5 });
         if (B.sub++ % 4 === 0) fire(B.x, B.y, aim(B.x, B.y), 130, { txt: pick(W2), col: 'red' });
         B.ft = 0.13; break;
       case 'money': {
         // 会長：金の花びら＋鶴の一声
-        ring(B.x, B.y, 24, B.ang, 250, { col: 'yellow', acc: -340, min: 18, turn: 150, r: 4 });
-        ring(B.x, B.y, 12, B.ang + 0.13, 90, { col: 'purple', r: 5 });
+        ring(B.x, B.y, dn(24), B.ang, 250, { col: 'yellow', acc: -340, min: 18, turn: 150, r: 4 });
+        ring(B.x, B.y, dn(12), B.ang + 0.13, 90, { col: 'purple', r: 5 });
         if (B.sub++ % 2 === 0) fire(B.x, B.y, aim(B.x, B.y), 110, { txt: pick(W2), col: 'yellow' });
         B.ang += 0.22; B.ft = 0.7 / rage; break;
       }
@@ -1699,7 +1702,7 @@ function drawHUD() {
   const g = G, B = g.boss;
   ctx.fillStyle = 'rgba(5,8,20,0.82)'; ctx.fillRect(0, 0, W, 68);
   ctx.fillStyle = '#ff2d6a'; ctx.fillRect(0, 68, W, 1);
-  drawText((diff === 'hard' ? '【激ムズ】' : '') + D().name + "　" + D().theme + (g.bossPhase ? "（" + D().m + "/" + D().last + "）" : ""), 10, 14, 11, "#9fb4e8", "left", true, false);
+  drawText((diff === 'hard' ? '【' + DF().name + '】' : '') + D().name + "　" + D().theme + (g.bossPhase ? "（" + D().m + "/" + D().last + "）" : ""), 10, 14, 11, "#9fb4e8", "left", true, false);
   const ot = g.bossPhase && !g.bossDead, meeting = B && B.def.mid;
   drawText(clockStr(), 10, 37, 20, ot ? '#ff5a7a' : '#fff', 'left', true, false);
   if (ot) drawText("残業中", 80, 38, 11, '#ff5a7a', 'left', true, false);
@@ -1750,7 +1753,7 @@ function drawTitle() {
     drawText(d.name + '（' + d.sub + '）', bx + bw / 2, 590, 15, '#fff', 'center', true, false);
     drawText('最高 ' + yen(hiOf(k)), bx + bw / 2, 610, 10, 'rgba(255,255,255,0.85)', 'center', true, false);
   }
-  drawText('PC：1＝ふつう 2＝激ムズ ／ 矢印移動・Shift集中・X有給', W / 2, 633, 9, '#6f7fa8', 'center', false, false);
+  drawText('PC：1＝ふつう 2＝大弾幕 ／ 矢印移動・Shift集中・X有給', W / 2, 633, 9, '#6f7fa8', 'center', false, false);
   drawEmo(muted ? '🔇' : '🔊', BTN.mute.x, BTN.mute.y, 20);
   if (installEv) { drawEmo('📲', BTN.install.x, BTN.install.y - 4, 18); drawText('ホームに追加', BTN.install.x + 8, BTN.install.y + 16, 8, '#9fb4e8'); }
 }
