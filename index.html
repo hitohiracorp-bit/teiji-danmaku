@@ -495,6 +495,88 @@ function noise(d, vol = 0.12) {
   const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = vol; s.buffer = b; s.connect(g); g.connect(AC.destination); s.start();
 }
 
+// ===== BGM（オリジナルの曲をその場で鳴らす。16分音符ごとに音を並べる）=====
+// 音名（C5 など）、'-' は前の音をのばす、'.' は休み。drums は k=バスドラ s=スネア h=ハイハット
+const TRACKS = {
+  title: { bpm: 112, lead: 'E5 - G5 - C6 - B5 - A5 - G5 - E5 - D5 - C5 - D5 - E5 - G5 - A5 - - - G5 - - - F5 - A5 - C6 - A5 - G5 - E5 - C5 - D5 - E5 - - - D5 - - - C5 - - - . . . .',
+    bass: 'C3 - - - - - - - C3 - - - G2 - - - A2 - - - - - - - A2 - - - E2 - - - F2 - - - - - - - F2 - - - A2 - - - G2 - - - - - - - G2 - - - B2 - - -',
+    drums: 'k . . . h . . . k . k . h . . . ' },
+  stage: { bpm: 148, lead: 'A4 . C5 . E5 . A5 - G5 . E5 . C5 . D5 . E5 - - . D5 . C5 . B4 . G4 . A4 - - . A4 . C5 . E5 . A5 - B5 . A5 . G5 . E5 . F5 - - . E5 . D5 . E5 - - - . . . . F5 . F5 . E5 . D5 . C5 - D5 . E5 - . . D5 . D5 . C5 . B4 . A4 - B4 . C5 - . . F5 . E5 . D5 . C5 . B4 . C5 . D5 . G5 . E5 - - - G#4 - - - A4 - - - . . . .',
+    bass: 'A2 . A3 . A2 . A3 . A2 . A3 . A2 . A3 . E2 . E3 . E2 . E3 . E2 . E3 . E2 . E3 . A2 . A3 . A2 . A3 . A2 . A3 . A2 . A3 . D2 . D3 . D2 . D3 . D2 . D3 . D2 . D3 . F2 . F3 . F2 . F3 . F2 . F3 . F2 . F3 . G2 . G3 . G2 . G3 . G2 . G3 . G2 . G3 . F2 . F3 . F2 . F3 . D2 . D3 . D2 . D3 . E2 . E3 . E2 . E3 . E2 . E3 . E2 . E3 .',
+    drums: 'k . h . s . h . k . k . s . h h ' },
+  boss: { bpm: 166, lead: 'D5 . D5 D5 F5 . D5 . G5 . F5 . E5 . C5 . D5 . D5 D5 F5 . D5 . A5 - G5 . F5 . E5 . D6 . C6 . A5 . F5 . G5 . A5 . A#5 . A5 . G5 - F5 - E5 - C#5 - D5 - - - . . . .',
+    bass: 'D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 D2 D2 D3 D2 A#1 A#1 A#2 A#1 A#1 A#1 A#2 A#1 A#1 A#1 A#2 A#1 A#1 A#1 A#2 A#1 A1 A1 A2 A1 A1 A1 A2 A1 A1 A1 A2 A1 C#2 C#2 C#3 C#2',
+    drums: 'k . h k s . h . k . h k s . s s ' },
+  clear: { bpm: 150, once: true, lead: 'C5 . E5 . G5 . C6 - - . A5 . B5 . C6 - - - - - - - . . . .', bass: 'C3 . . . E3 . . . F3 . . . G3 . . . C3 - - - - - - - . . . .', drums: 'k . . . k . . . k . k . s . s s k . . . . . . . . . . .' },
+  over: { bpm: 90, once: true, lead: 'G4 - - . F#4 - - . F4 - - . E4 - - - - - - - . . . .', bass: 'C3 - - - B2 - - - A#2 - - - A2 - - - - - - - . . . .', drums: '' },
+  promo: { bpm: 180, once: true, lead: 'G5 . G5 . G5 . C6 - - - E6 - - - - - . . . .', bass: 'C3 . C3 . C3 . E3 - - - G3 - - - - - . . . .', drums: 'k . k . k . s . . . s . . . . . . . . .' },
+};
+const NOTE_I = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+const noteHz = (nm, tr) => { const m = nm.match(/^([A-G]#?)(\d)$/); return m ? 440 * Math.pow(2, (NOTE_I[m[1]] + (+m[2] + 1) * 12 + tr - 69) / 12) : 0; };
+for (const k in TRACKS) { const t = TRACKS[k]; t.L = t.lead.split(' '); t.B = t.bass.split(' '); t.D = t.drums.replace(/ /g, '').split(''); t.len = t.L.length; }
+const BGM = { want: null, cur: null, step: 0, next: 0, tr: 0, out: null, nbuf: null, sub: null };
+function bgmSet(name, tr = 0) {
+  if (BGM.want === name && BGM.tr === tr) return;
+  BGM.want = name; BGM.cur = name; BGM.tr = tr; BGM.step = 0; BGM.next = 0;
+}
+// 一時的に短い曲（昇進など）をはさみ、終わったら元の曲に戻る
+function bgmJingle(name) { BGM.sub = { name, step: 0, next: 0 }; }
+function bgmVoice(type, hz, t, d, vol) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(hz, t);
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(BGM.out); o.start(t); o.stop(t + d + 0.02);
+}
+function bgmDrum(ch, t) {
+  if (ch === 'k') { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); o.connect(g); g.connect(BGM.out); o.start(t); o.stop(t + 0.16); return; }
+  if (ch !== 's' && ch !== 'h') return;
+  if (!BGM.nbuf) { const n = AC.sampleRate * 0.2; BGM.nbuf = AC.createBuffer(1, n, AC.sampleRate); const a = BGM.nbuf.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; }
+  const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter();
+  f.type = ch === 'h' ? 'highpass' : 'bandpass'; f.frequency.value = ch === 'h' ? 7000 : 1800;
+  const d = ch === 'h' ? 0.04 : 0.12; g.gain.setValueAtTime(ch === 'h' ? 0.05 : 0.11, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.buffer = BGM.nbuf; s.connect(f); f.connect(g); g.connect(BGM.out); s.start(t); s.stop(t + d + 0.01);
+}
+function bgmStep(t, i, at, spb, tr) {
+  const hold = (arr, j) => { let n = 1; while (arr[(j + n) % arr.length] === '-' && n < 16) n++; return n; };
+  const bi = i % t.B.length, l = t.L[i], b = t.B[bi], d = t.D.length ? t.D[i % t.D.length] : '.';
+  if (l && l !== '-' && l !== '.') bgmVoice('square', noteHz(l, tr), at, spb * hold(t.L, i) * 0.95, 0.032);
+  if (b && b !== '-' && b !== '.') bgmVoice('triangle', noteHz(b, tr), at, spb * hold(t.B, bi) * 0.9, 0.09);
+  bgmDrum(d, at);
+}
+function bgmTick() {
+  if (!AC || AC.state !== 'running') return;
+  if (!BGM.out) { BGM.out = AC.createGain(); BGM.out.gain.value = 0; BGM.out.connect(AC.destination); }
+  const silent = muted || adMute || scene === 'pause';
+  BGM.out.gain.setTargetAtTime(silent ? 0 : 0.8, AC.currentTime, 0.05);
+  const now = AC.currentTime, ahead = now + 0.15;
+  const sub = BGM.sub;
+  if (sub) {
+    const t = TRACKS[sub.name], spb = 60 / t.bpm / 4;
+    if (!sub.next || sub.next < now) sub.next = now + 0.03;
+    while (sub.next < ahead && sub.step < t.len) { bgmStep(t, sub.step, sub.next, spb, 0); sub.step++; sub.next += spb; }
+    if (sub.step >= t.len) { BGM.sub = null; BGM.next = sub.next; }
+    return;
+  }
+  const t = TRACKS[BGM.cur]; if (!t) return;
+  const spb = 60 / (t.bpm + (BGM.cur === 'stage' && G ? G.day * 1.5 : 0)) / 4;
+  if (!BGM.next || BGM.next < now) BGM.next = now + 0.03;
+  while (BGM.next < ahead) {
+    bgmStep(t, BGM.step, BGM.next, spb, BGM.tr);
+    BGM.step++; BGM.next += spb;
+    if (BGM.step >= t.len) { if (t.once) { BGM.cur = null; break; } BGM.step = 0; }
+  }
+}
+setInterval(() => { try { bgmTick(); } catch (e) { } }, 30);
+// 場面に合わせて曲を選ぶ。道中の曲は季節で調を変える
+function bgmScene() {
+  if (scene === 'title' || scene === 'ending') bgmSet('title');
+  else if ((scene === 'play' || scene === 'pause') && G) {
+    if (G.boss && !G.boss.dying) bgmSet('boss', G.boss.def.mid ? -2 : 0);
+    else if (!G.boss) bgmSet('stage', [0, 0, 0, 2, 2, 2, -2, -2, -2, 3, 3, 3][G.day] || 0);
+  } else if (scene === 'dayclear') bgmSet('clear');
+  else if (scene === 'over') bgmSet('over');
+}
+
 // ===== データ =====
 const BOSSW = ['至急', 'なるはや', '例の件', '念のため', '再提出', 'ちょっと', '今日中', '確認して', '追加で', 'やっぱり', '前も言った', '共有して'];
 const BOSSLINES = ['ちょっといい？', 'それ、前にも言ったよね', 'なるはやでお願い', '一応、念のため', '方向性は合ってるんだけど…', '全部やり直しで', '俺の若い頃はさ…', '今日中にいける？', 'あ、ついでにこれも'];
@@ -555,6 +637,7 @@ const WEAPONS = {
   stapler: { name: 'ホチキス', sub: 'ワイド', col: '#7f8ea8', ch: 'ホ' },
   fusen: { name: '付箋', sub: '追いかける', col: '#f2c200', ch: '付' },
   kami: { name: '紙ヒコーキ', sub: '貫通', col: '#3fb7d8', ch: '紙' },
+  laser: { name: 'レーザー砲', sub: '極太ビーム', col: '#ff4fd8', ch: '光' },
 };
 // ===== 状態 =====
 let scene = 'title', sceneT = 0, G = null, bgT = 0, bgScroll = 0;
@@ -585,7 +668,7 @@ const BTN = {
 const inBtn = (b, x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2;
 
 function newGame() {
-  G = { day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, opts: 0, khp: [], kinv: [], kcur: [], kLost: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
+  G = { day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, rank: 0, opts: 0, khp: [], kinv: [], kcur: [], kLost: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
   startDay();
 }
 function startDay() {
@@ -736,6 +819,7 @@ function useBomb() {
 // ===== 更新 =====
 function update(rdt) {
   bgT += rdt; sceneT += rdt;
+  bgmScene();
   if (scene === 'play' && G) bgScroll += rdt * (55 + LV() * 3); else if (scene === 'title') bgScroll += rdt * 30;
   if (scene === 'ending') { updateEnding(rdt); return; }
   if (scene !== 'play') return;
@@ -943,6 +1027,10 @@ function update(rdt) {
   if (g.coins.some(c => c.done) && g.chingT <= 0) { g.chingT = 0.06; sfx(2100, 0.06, 'triangle', 0.02); g.hudPop = 0.15; }
   g.coins = g.coins.filter(c => !c.done);
   g.hudPop = Math.max(0, (g.hudPop || 0) - rdt);
+  checkPromo();
+  if (g.promo) { g.promo.t += rdt; if (g.promo.t > 2.6) g.promo = null; }
+  // ピンチ：残りメンタル1で心臓の音
+  if (g.mental === 1 && scene === 'play') { g.beatT = (g.beatT || 0) - rdt; if (g.beatT <= 0) { g.beatT = 0.9; sfx(62, 0.12, 'sine', 0.14); later(0.17, () => sfx(55, 0.14, 'sine', 0.11)); } }
 
   for (const f of g.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.96; f.vy *= 0.96; f.life -= dt; }
   g.fx = g.fx.filter(f => f.life > 0);
@@ -1059,6 +1147,13 @@ function shoot(w, lv, x, y) {
     if (lv) sfx(700, 0.04, 'sine', 0.02, 300);
     return 0.15;
   }
+  if (w === 'laser') {
+    // 太いビームを途切れなく撃ち続ける。敵も置き物もまとめて貫く
+    const bw = [5, 8, 11, 15, 20][lv];
+    g.pb.push({ x, y: y - 14, vx: 0, vy: -1150, dmg: [0.5, 0.8, 1.1, 1.45, 1.85][lv], kind: w, pierce: true, hits: [], big: bw / 2 + 5, w: bw, len: 66 });
+    if (lv && Math.random() < 0.35) sfx(rnd(170, 210), 0.05, 'sawtooth', 0.012);
+    return 0.04;
+  }
   if (w === 'kami') {
     const n = [1, 1, 2, 3, 4][lv];
     for (let i = 0; i < n; i++) add(up + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 0.25), 430, { x: x + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 18), dmg: 2.5, pierce: true, hits: [], big: 10 });
@@ -1168,6 +1263,27 @@ function kohaiCover() {
   g.banner = { txt: '先輩、ここは僕が！', sub: '後輩が身代わりになった', t: 1.8 };
   kohaiQuit(i, pick(['先輩は…定時で帰ってください…', '僕の分まで…有給を…', '先輩の背中、忘れません']));
 }
+// 稼いだお金で昇進する。昇進するたびに有給が1つ増える
+const RANKS = [[0, '平社員'], [3000, '主任'], [9000, '係長'], [20000, '課長'], [35000, '次長'], [55000, '部長'], [80000, '本部長'], [120000, '取締役']];
+function checkPromo() {
+  const g = G; if (!g.rank) g.rank = 0;
+  const nx = RANKS[g.rank + 1];
+  if (!nx || g.score < nx[0]) return;
+  g.rank++;
+  const P = g.player;
+  g.promo = { txt: nx[1], t: 0 };
+  g.bombs = Math.min(6, g.bombs + 1);
+  for (let i = 0; i < 40; i++) g.fx.push({ x: rnd(0, W), y: rnd(-20, 80), vx: rnd(-40, 40), vy: rnd(60, 180), life: rnd(1.2, 2.2), col: pick(['#ffd84a', '#ff7ab0', '#7ac8ff', '#9dffb0', '#ffffff']), sz: rnd(3, 5) });
+  addText(P.x, P.y - 40, '昇進祝いに有給+1', '#8fd8ff', 12, 1.6);
+  bgmJingle('promo');
+}
+// 画面の敵の弾をぜんぶ小銭に変える（ボスを倒したとき・本気モードに入るとき）
+function bulletsToCoins() {
+  const g = G; let n = 0;
+  for (const b of g.eb) { g.score += 20; if (n++ < 130 && g.coins.length < 140) g.coins.push({ x: b.x, y: b.y, vx: rnd(-30, 30), vy: rnd(-60, -20), t: rnd(-0.15, 0.05) }); }
+  if (n > 20) addText(W / 2, 300, '弾幕を換金！ +' + yen(n * 20), '#ffd84a', 15, 1.6);
+  g.eb.length = 0;
+}
 function startEvent(type) {
   const g = G;
   if (type === 'survey') { g.ev = { type, t: 4.5, max: 4.5 }; g.banner = { txt: '【必須】アンケートのお願い', sub: '総務部より', t: 1.6 }; }
@@ -1211,7 +1327,7 @@ function updateBoss(B, dt) {
     const ps = def.pats.filter(p => p !== B.pat);
     B.pat = pick(ps.length ? ps : def.pats); B.patT = 3.6; B.ft = 0.4; B.sub = 0; B.ang = rnd(0, 6.28);
     if (!def.mid && hpRate < DF().rageAt && !B.raged) {
-      B.raged = true; B.say = { txt: def.key === 'kaicho' ? 'わしを怒らせたな…' : 'もういい、全部俺がやる！', t: 2.5 };
+      B.raged = true; bulletsToCoins(); B.say = { txt: def.key === 'kaicho' ? 'わしを怒らせたな…' : 'もういい、全部俺がやる！', t: 2.5 };
       g.cutin = { def, t: 1.6, max: 1.6, rage: true }; g.shake = 0.5; sfx(110, 0.6, 'sawtooth', 0.08, 300);
     }
     if (DF().rage2 && !def.mid && hpRate < 0.25 && !B.raged2) {
@@ -1280,7 +1396,7 @@ function updateBoss(B, dt) {
 function bossKilled(B) {
   const g = G, def = B.def;
   B.dying = true;
-  g.eb.forEach(b => { g.score += 20; g.fx.push({ x: b.x, y: b.y, vx: 0, vy: -50, life: 0.5, col: '#ffe680', sz: 3 }); });
+  bulletsToCoins();
   coinBurst(B.x, B.y, def.mid ? 25 : 45);
   g.eb.length = 0; g.en.forEach(e => { e.hp = 0; });
   g.shake = 1; g.flash = 0.8; g.slow = 1.3;
@@ -1541,8 +1657,10 @@ function drawPlay() {
     if (b.kind === 'stapler') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.fillStyle = '#dfe6f2'; ctx.fillRect(-1.5, -6, 3, 12); ctx.fillStyle = '#7f8ea8'; ctx.fillRect(-3, -6, 6, 2); ctx.restore(); }
     else if (b.kind === 'fusen') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((b.rot || 0) + b.t * 8); ctx.fillStyle = '#ffe14a'; ctx.fillRect(-5, -5, 10, 10); ctx.fillStyle = '#f2b400'; ctx.fillRect(-5, -5, 10, 3); ctx.restore(); }
     else if (b.kind === 'kami') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(9, 8); ctx.lineTo(0, 4); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#3fb7d8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 4); ctx.stroke(); ctx.restore(); }
+    else if (b.kind === 'laser') { const h = b.w / 2; ctx.fillStyle = 'rgba(255,79,216,0.35)'; ctx.fillRect(b.x - h - 4, b.y - b.len / 2, b.w + 8, b.len); ctx.fillStyle = '#ff7ae4'; ctx.fillRect(b.x - h, b.y - b.len / 2, b.w, b.len); ctx.fillStyle = '#fff2fc'; ctx.fillRect(b.x - h * 0.4, b.y - b.len / 2, b.w * 0.4, b.len); }
     else blit(hankoSpr, b.x, b.y, 10, 13);
   }
+  if (g.weapon === 'laser' && !g.laserOn && !(g.ev && g.ev.type === 'update')) { const r = 7 + g.power * 2 + Math.sin(bgT * 50) * 2; ctx.fillStyle = 'rgba(255,79,216,0.5)'; ctx.beginPath(); ctx.arc(P.x, P.y - 22, r + 4, 0, 7); ctx.fill(); ctx.fillStyle = '#fff2fc'; ctx.beginPath(); ctx.arc(P.x, P.y - 22, r * 0.55, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
 
   for (let i = g.opts - 1; i >= 0; i--) {
@@ -1577,6 +1695,23 @@ function drawPlay() {
   ctx.globalAlpha = 1;
 
   if (g.ev) drawEvent(g.ev);
+  if (g.mental === 1) {
+    const beat = Math.max(0, 1 - ((g.beatT || 0) > 0.6 ? (0.9 - g.beatT) * 6 : 1));
+    const gr = ctx.createRadialGradient(W / 2, H / 2, 150, W / 2, H / 2, 400);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(200,0,30,' + (0.28 + beat * 0.3) + ')');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    if (Math.floor(bgT * 2) % 2) drawText('メンタル限界寸前', W / 2, 104, 12, '#ff8fa8');
+  }
+  if (g.promo) {
+    const p = g.promo, a = p.t < 0.2 ? p.t / 0.2 : p.t > 2.2 ? Math.max(0, (2.6 - p.t) / 0.4) : 1, sc = p.t < 0.2 ? 1.6 - p.t / 0.2 * 0.6 : 1;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, 196); ctx.scale(sc, sc);
+    ctx.fillStyle = '#fbf7ec'; ctx.fillRect(-120, -50, 240, 100); ctx.strokeStyle = '#8a6400'; ctx.lineWidth = 3; ctx.strokeRect(-114, -44, 228, 88);
+    drawText('辞　令', 0, -26, 16, '#3a2a10', 'center', true, false);
+    drawText(p.txt + 'に昇進を命ず', 0, 4, 20, '#c0102a', 'center', true, false);
+    drawText('人事部', 74, 32, 10, '#3a2a10', 'center', true, false);
+    ctx.strokeStyle = '#e5172f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(100, 30, 9, 0, 7); ctx.stroke(); drawText('印', 100, 30, 9, '#e5172f', 'center', true, false);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
   if (g.dark > 0) drawDark();
   if (g.hurt > 0) {
     const gr = ctx.createRadialGradient(W / 2, H / 2, 150, W / 2, H / 2, 420);
@@ -1709,6 +1844,7 @@ function drawHUD() {
   drawText('稼いだお金', 300, 10, 9, '#9fb4e8', 'right', true, false);
   const pop = g.hudPop > 0 ? 1.5 : 0;
   drawText(yen(g.score), 300, 27, 15 + pop, g.hudPop > 0 ? '#ffd84a' : '#fff', 'right', true, false);
+  drawText(RANKS[g.rank || 0][1], 300, 44, 10, g.promo ? '#ffd84a' : '#c9b6ff', 'right', true, false);
   for (let i = 0; i < g.maxMental; i++) drawEmo(i < g.mental ? '💗' : '🖤', 128 + i * 15, 46, 12);
   const wd = WEAPONS[g.weapon];
   ctx.fillStyle = wd.col; roundRect(ctx, 10, 53, 12, 12, 3); ctx.fill(); drawText(wd.ch, 16, 59.5, 8, '#fff', 'center', true, false);
@@ -1744,7 +1880,7 @@ function drawTitle() {
   drawText('定時弾幕', W / 2, 136, 50, '#fff');
   drawText('〜 企業戦士、定時に帰還せよ 〜', W / 2, 180, 15, '#ffd84a');
   panel(354, 214);
-  const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器4種・👟速さ・🎧バリアはアイテムで', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩を拾うと最大3人ついてきて一緒に撃つ', '● 続けて倒すとHITが伸びて稼ぎが倍に'];
+  const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器5種（レーザー砲も）・👟速さ・🎧バリア', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩を拾うと最大3人ついてきて一緒に撃つ', '● 続けて倒すとHITが伸びて稼ぎが倍に'];
   L.forEach((l, i) => drawText(l, 34, 370 + i * 18.6, 11, i < 3 ? '#ffe9a8' : '#dfe6ff', 'left', false, false));
   for (const [k, bx] of [['normal', 22], ['hard', W / 2 + 4]]) {
     const d = DIFFS[k], bw = W / 2 - 26;
