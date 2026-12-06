@@ -1,5 +1,5 @@
 // 定時弾幕：オフラインでも遊べるようにする。ゲームを直したら VERSION を上げる
-const VERSION = 'teiji-v5';
+const VERSION = 'teiji-v6';
 const FILES = ['./', 'index.html', 'privacy.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

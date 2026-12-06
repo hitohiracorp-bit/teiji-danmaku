@@ -143,7 +143,17 @@ const PLAYER_ROWS = [
 ];
 const playerPix = mapSprite(PLAYER_ROWS, PLAYER_PAL);
 // 足を入れ替えた2コマ目
+const PLAYER_ROWS2 = PLAYER_ROWS.slice(0, 19).concat(['...kPPkPPk......', '...kPPkllk......', '...kllkkkk......', '...kkk..........', '................']);
 const playerPix2 = mapSprite(PLAYER_ROWS.slice(0, 19).concat(['...kPPkPPk......', '...kPPkllk......', '...kllkkkk......', '...kkk..........', '................']), PLAYER_PAL);
+// 出世するとスーツとネクタイが変わる（平〜係長／課長クラス／部長クラス／役員）
+const SUIT_TIERS = [
+  {},
+  { S: '#3d4352', P: '#2a2e38', r: '#2f6bd8' },
+  { S: '#18181f', P: '#101016', r: '#e0b020' },
+  { S: '#ecebf2', P: '#c9c8d4', r: '#8a2ad0', l: '#1a1a1a' },
+];
+const PLAYER_TIERS = SUIT_TIERS.map(t => [mapSprite(PLAYER_ROWS, { ...PLAYER_PAL, ...t }), mapSprite(PLAYER_ROWS2, { ...PLAYER_PAL, ...t })]);
+const rankTier = r => r >= 9 ? 3 : r >= 6 ? 2 : r >= 3 ? 1 : 0;
 // 後輩：グレーのスーツに緑ネクタイ、ハンコを掲げる新人
 const KOHAI_PAL = { k: PK, h: '#5a3a22', s: '#f6d2a8', w: '#ffffff', t: '#1f9d55', S: '#8a90a0', P: '#5a6070', r: '#e5172f', l: '#3a2416' };
 const kohaiPix = mapSprite([
@@ -1051,6 +1061,7 @@ function update(rdt) {
   g.hudPop = Math.max(0, (g.hudPop || 0) - rdt);
   checkPromo();
   if (g.promo) { g.promo.t += rdt; if (g.promo.t > 2.6) g.promo = null; }
+  if (g.player.nameT > 0) g.player.nameT -= rdt;
   // ピンチ：残りメンタル1で心臓の音
   if (g.mental === 1 && scene === 'play') { g.beatT = (g.beatT || 0) - rdt; if (g.beatT <= 0) { g.beatT = 0.9; sfx(62, 0.12, 'sine', 0.14); later(0.17, () => sfx(55, 0.14, 'sine', 0.11)); } }
 
@@ -1330,17 +1341,52 @@ function kohaiCover() {
   kohaiQuit(i, pick(['先輩は…定時で帰ってください…', '僕の分まで…有給を…', '先輩の背中、忘れません']));
 }
 // 稼いだお金で昇進する。昇進するたびに有給が1つ増える
-const RANKS = [[0, '平社員'], [3000, '主任'], [9000, '係長'], [20000, '課長'], [35000, '次長'], [55000, '部長'], [80000, '本部長'], [120000, '取締役']];
+// 稼いだお金で昇進する。役職ごとに特典がつき、課長・部長・役員でスーツが変わる
+const RANKS = [
+  [0, '平社員', ''],
+  [2000, '主任', '有給+1'],
+  [5000, '係長', '後輩が1人配属'],
+  [9000, '課長代理', '武器レベル+1'],
+  [15000, '課長', 'メンタル上限+1'],
+  [22000, '次長', 'ノイキャン支給'],
+  [32000, '部長', '有給+1'],
+  [45000, '本部長', '後輩が1人配属'],
+  [62000, '常務', 'メンタル上限+1'],
+  [85000, '専務', '武器レベルMAX'],
+  [115000, '副社長', '有給+2'],
+  [150000, '社長', 'エナドリ覚醒'],
+  [200000, '会長', '画面の弾をすべて換金'],
+];
+function promoPerk(i) {
+  const g = G, P = g.player;
+  switch (i) {
+    case 1: case 6: g.bombs = Math.min(6, g.bombs + 1); break;
+    case 10: g.bombs = Math.min(6, g.bombs + 2); break;
+    case 2: case 7: if (g.opts < 3) { g.opts++; g.khp[g.opts - 1] = KOHAI_HP; g.kinv[g.opts - 1] = 1; g.kcur[g.opts - 1] = { x: P.x, y: P.y + 40 }; } else g.score += 2000; break;
+    case 3: g.power = Math.min(4, g.power + 1); break;
+    case 9: g.power = 4; break;
+    case 4: case 8: g.maxMental++; g.mental = Math.min(g.maxMental, g.mental + 1); break;
+    case 5: g.barrier = 3; break;
+    case 11: g.energyT = 10; g.wasEnergy = false; break;
+    case 12: bulletsToCoins(); break;
+  }
+}
 function checkPromo() {
   const g = G; if (!g.rank) g.rank = 0;
   const nx = RANKS[g.rank + 1];
-  if (!nx || g.score < nx[0]) return;
+  if (!nx || g.score < nx[0] || g.promo) return;   // 辞令が出ているあいだは次を待つ
   g.rank++;
-  const P = g.player;
-  g.promo = { txt: nx[1], t: 0 };
-  g.bombs = Math.min(6, g.bombs + 1);
-  for (let i = 0; i < 40; i++) g.fx.push({ x: rnd(0, W), y: rnd(-20, 80), vx: rnd(-40, 40), vy: rnd(60, 180), life: rnd(1.2, 2.2), col: pick(['#ffd84a', '#ff7ab0', '#7ac8ff', '#9dffb0', '#ffffff']), sz: rnd(3, 5) });
-  addText(P.x, P.y - 40, '昇進祝いに有給+1', '#8fd8ff', 12, 1.6);
+  const P = g.player, tierUp = rankTier(g.rank) !== rankTier(g.rank - 1);
+  g.promo = { txt: nx[1], perk: nx[2], t: 0, big: tierUp || g.rank >= 11 };
+  promoPerk(g.rank);
+  g.slow = Math.max(g.slow, 0.6); g.flash = Math.max(g.flash, 0.35);
+  g.stamp = { txt: '昇進', t: 0, col: '#ffd84a' };
+  for (let i = 0; i < (g.promo.big ? 90 : 45); i++) g.fx.push({ x: rnd(0, W), y: rnd(-20, 80), vx: rnd(-40, 40), vy: rnd(60, 180), life: rnd(1.2, 2.4), col: pick(['#ffd84a', '#ff7ab0', '#7ac8ff', '#9dffb0', '#ffffff']), sz: rnd(3, 5) });
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; g.fx.push({ x: P.x, y: P.y, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, life: 0.6, col: '#ffd84a', sz: 4 }); }
+  P.nameT = 3.5;
+  if (tierUp) addText(P.x, P.y - 56, pick(['スーツを新調した', 'いいネクタイを締めた', '名刺が豪華になった']), '#ffd84a', 12, 2);
+  // 後輩たちのお祝い
+  for (let i = 0; i < g.opts; i++) { const o = optPos(i); later(0.3 + i * 0.25, () => addText(o.x, o.y - 18, pick(['おめでとうございます！', '一生ついていきます', '飲み会、先輩のおごりで', 'さすがです…']), '#9dffb0', 10, 1.4)); }
   bgmJingle('promo');
 }
 // 画面の敵の弾をぜんぶ小銭に変える（ボスを倒したとき・本気モードに入るとき）
@@ -1745,7 +1791,10 @@ function drawPlay() {
   }
   if (!(P.inv > 0 && Math.floor(bgT * 14) % 2)) {
     if (g.energyT > 0) { ctx.fillStyle = 'rgba(255,120,240,0.25)'; ctx.beginPath(); ctx.arc(P.x, P.y, 22 + Math.sin(bgT * 20) * 3, 0, 7); ctx.fill(); }
-    blitPix(Math.floor(bgT * 5) % 2 ? playerPix2 : playerPix, P.x + 5, P.y + 2, 2);
+    const tier = PLAYER_TIERS[rankTier(g.rank || 0)];
+    if ((g.rank || 0) >= 9) { ctx.fillStyle = 'rgba(255,216,74,' + (0.12 + Math.sin(bgT * 6) * 0.06) + ')'; ctx.beginPath(); ctx.arc(P.x, P.y, 24, 0, 7); ctx.fill(); }
+    blitPix(Math.floor(bgT * 5) % 2 ? tier[1] : tier[0], P.x + 5, P.y + 2, 2);
+    if (P.nameT > 0) { ctx.globalAlpha = Math.min(1, P.nameT); ctx.fillStyle = 'rgba(255,255,255,0.92)'; const nm = RANKS[g.rank][1], nw = nm.length * 10 + 10; roundRect(ctx, P.x - nw / 2, P.y - 44, nw, 15, 3); ctx.fill(); drawText(nm, P.x, P.y - 36, 10, '#1a2a4a', 'center', true, false); ctx.globalAlpha = 1; }
   }
   if (g.barrier > 0) { const rb = 20 + Math.sin(bgT * 10) * 1.5; ctx.strokeStyle = 'rgba(201,182,255,' + (0.4 + 0.15 * g.barrier) + ')'; ctx.lineWidth = 1 + g.barrier; ctx.beginPath(); ctx.arc(P.x, P.y, rb, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(201,182,255,0.12)'; ctx.fill(); drawEmo('🎧', P.x, P.y - 26, 12); }
   if (g.ev && g.ev.type === 'update') drawEmo('🔄', P.x + 16, P.y - 18, 14);
@@ -1774,11 +1823,13 @@ function drawPlay() {
   if (g.promo) {
     const p = g.promo, a = p.t < 0.2 ? p.t / 0.2 : p.t > 2.2 ? Math.max(0, (2.6 - p.t) / 0.4) : 1, sc = p.t < 0.2 ? 1.6 - p.t / 0.2 * 0.6 : 1;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, 196); ctx.scale(sc, sc);
-    ctx.fillStyle = '#fbf7ec'; ctx.fillRect(-120, -50, 240, 100); ctx.strokeStyle = '#8a6400'; ctx.lineWidth = 3; ctx.strokeRect(-114, -44, 228, 88);
-    drawText('辞　令', 0, -26, 16, '#3a2a10', 'center', true, false);
-    drawText(p.txt + 'に昇進を命ず', 0, 4, 20, '#c0102a', 'center', true, false);
-    drawText('人事部', 74, 32, 10, '#3a2a10', 'center', true, false);
-    ctx.strokeStyle = '#e5172f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(100, 30, 9, 0, 7); ctx.stroke(); drawText('印', 100, 30, 9, '#e5172f', 'center', true, false);
+    if (p.big) { ctx.save(); ctx.rotate(bgT * 0.8); ctx.fillStyle = 'rgba(255,216,74,0.18)'; for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-24, -260); ctx.lineTo(24, -260); ctx.fill(); } ctx.restore(); }
+    ctx.fillStyle = '#fbf7ec'; ctx.fillRect(-128, -58, 256, 116); ctx.strokeStyle = p.big ? '#e0b020' : '#8a6400'; ctx.lineWidth = p.big ? 5 : 3; ctx.strokeRect(-121, -51, 242, 102);
+    drawText('辞　令', 0, -34, 16, '#3a2a10', 'center', true, false);
+    drawText(p.txt + 'に昇進を命ず', 0, -6, p.txt.length > 3 ? 18 : 21, '#c0102a', 'center', true, false);
+    if (p.perk) drawText('特典：' + p.perk, 0, 20, 12, '#2a5a2a', 'center', true, false);
+    drawText('人事部', 74, 40, 10, '#3a2a10', 'center', true, false);
+    ctx.strokeStyle = '#e5172f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(102, 38, 9, 0, 7); ctx.stroke(); drawText('印', 102, 38, 9, '#e5172f', 'center', true, false);
     ctx.restore(); ctx.globalAlpha = 1;
   }
   if (g.dark > 0) drawDark();
@@ -1913,7 +1964,9 @@ function drawHUD() {
   drawText('稼いだお金', 300, 10, 9, '#9fb4e8', 'right', true, false);
   const pop = g.hudPop > 0 ? 1.5 : 0;
   drawText(yen(g.score), 300, 27, 15 + pop, g.hudPop > 0 ? '#ffd84a' : '#fff', 'right', true, false);
-  drawText(RANKS[g.rank || 0][1], 300, 44, 10, g.promo ? '#ffd84a' : '#c9b6ff', 'right', true, false);
+  { const rk = g.rank || 0, cur = RANKS[rk], nx = RANKS[rk + 1];
+    drawText(cur[1], 300, 43, 10, g.promo ? '#ffd84a' : '#c9b6ff', 'right', true, false);
+    if (nx) { const k = clamp((g.score - cur[0]) / (nx[0] - cur[0]), 0, 1); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(236, 50, 64, 3); ctx.fillStyle = k > 0.85 ? '#ffd84a' : '#c9b6ff'; ctx.fillRect(236, 50, 64 * k, 3); if (k > 0.85 && Math.floor(bgT * 4) % 2) drawText('昇進間近', 232, 52, 8, '#ffd84a', 'right', true, false); } }
   for (let i = 0; i < g.maxMental; i++) drawEmo(i < g.mental ? '💗' : '🖤', 128 + i * 15, 46, 12);
   const wd = WEAPONS[g.weapon];
   ctx.fillStyle = wd.col; roundRect(ctx, 10, 53, 12, 12, 3); ctx.fill(); drawText(wd.ch, 16, 59.5, 8, '#fff', 'center', true, false);
@@ -2009,7 +2062,8 @@ function drawEnding() {
   panel(330, 290);
   drawText('年度末、完走！', W / 2, 80, 36, '#ffd84a');
   drawText('企業戦士、1年間の任務完了（' + DF().name + '）', W / 2, 122, 14, '#fff');
-  drawEmo('🍺', W / 2 - 40, 190, 40); blitPix(playerPix, W / 2 + 27, 196, 2.5);
+  drawEmo('🍺', W / 2 - 40, 190, 40); blitPix(PLAYER_TIERS[rankTier(g.rank || 0)][0], W / 2 + 27, 196, 2.5);
+  drawText('最終役職　' + RANKS[g.rank || 0][1], W / 2, 270, 18, '#ffd84a');
   drawText('1年間で稼いだお金', W / 2, 356, 12, '#9fb4e8');
   drawText(yen(g.score), W / 2, 384, 26, '#fff');
   if (g.newHi) drawText('最高記録を更新！', W / 2, 410, 12, '#ff8fb5');
