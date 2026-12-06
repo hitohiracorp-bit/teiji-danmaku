@@ -44,7 +44,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // 点数はお金。内部の点数×1000円で表示する
-const yen = n => "¥" + (Math.floor(n) * 1000).toLocaleString("ja-JP");
+const yen = n => "¥" + Math.floor(n * 100).toLocaleString("ja-JP");
 const FONT = '"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif';
 const EFONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
@@ -273,7 +273,8 @@ function portrait(o) {
     for (const j in body) { const [a, b] = body[j]; r(a, +j, b - a + 1, 1, suit); }
     r(8, 18, 1, 4, 'rgba(0,0,0,0.3)'); r(15, 18, 1, 4, 'rgba(0,0,0,0.3)');
     r(10, 18, 4, 1, '#fff'); r(11, 19, 2, 1, '#fff');
-    if (o.bow) { r(9, 18, 2, 2, tie); r(13, 18, 2, 2, tie); r(11, 18, 2, 1, tie); }
+    if (o.noTie) { r(10, 18, 4, 2, o.shirt || '#e8e8e8'); r(11, 20, 2, 1, o.shirt || '#e8e8e8'); if (o.chain) { r(9, 20, 6, 1, '#e8c040'); p(12, 21, '#e8c040'); } }
+    else if (o.bow) { r(9, 18, 2, 2, tie); r(13, 18, 2, 2, tie); r(11, 18, 2, 1, tie); }
     else { r(11, 18, 2, 5, tie); p(11, 18, 'rgba(0,0,0,0.25)'); }
     // 首と顔
     r(10, 15, 4, 3, sh);
@@ -340,6 +341,9 @@ function portrait(o) {
       p(13, 0, '#fff');
       r(12, 1, 2, 1, cols[0]); r(12, 2, 3, 1, cols[1]); r(11, 3, 4, 1, cols[0]); r(11, 4, 5, 1, cols[1]);
     }
+    if (o.scar) { p(15, 8, '#b04040'); p(15, 9, '#b04040'); p(14, 10, '#b04040'); p(14, 11, '#b04040'); }
+    if (o.hachi) { r(6, 6, 12, 2, '#f4f4f4'); r(11, 6, 2, 2, '#e5172f'); p(5, 7, '#f4f4f4'); p(4, 8, '#f4f4f4'); }
+    if (o.badge) { r(5, 19, 2, 2, '#e8c040'); p(5, 19, '#a02060'); }
     if (o.vein) { const vc = '#ff2030'; p(18, 3, vc); p(20, 3, vc); p(19, 4, vc); p(18, 5, vc); p(20, 5, vc); }
     if (o.sweat) { const sc = '#9fe0ff'; p(18, 6, sc); r(18, 7, 1, 2, sc); p(17, 7, sc); }
   });
@@ -359,11 +363,18 @@ const FACES = {
   shacho: { style: 'bald', hair: '#e8e8e8', brow: '#cfcfcf', brows: 'angry', mustache: '#f0f0f0', mouth: 'flat', wrinkle: true, suit: '#121218', tie: '#e0b020' },
   kaicho: { style: 'bald', hair: '#f4f4f4', brow: '#e0e0e0', eyes: 'closed', beard: '#f4f4f4', longBeard: true, mustache: '#f4f4f4', wrinkle: true, crown: true, suit: '#3a1a5a', tie: '#e0b020' },
   client: { style: 'side', hair: '#101014', brows: 'worried', mouth: 'smile', sweat: true, bow: true, suit: '#101014', tie: '#d0103a' },
+  yakuza: { style: 'pomp', hair: '#101014', eyes: 'sun', brows: 'angry', mouth: 'frown', scar: true, suit: '#f2f2f2', noTie: true, shirt: '#b01030', chain: true },
+  elder: { style: 'bald', hair: '#e8e8e8', brow: '#d8d8d8', eyes: 'glasses', glassCol: '#8a6a3a', mouth: 'open', wrinkle: true, suit: '#8a7a5a', noTie: true, shirt: '#d8d0c0' },
+  demo: { style: 'short', hair: '#2a2a30', brows: 'angry', mouth: 'open', hachi: true, suit: '#4a6a4a', noTie: true, shirt: '#e8e8e8' },
+  giin: { style: 'side', hair: '#8a8a90', eyes: 'glasses', glassCol: '#c0a040', mouth: 'smile', sweat: true, badge: true, suit: '#1a1a24', tie: '#6a2a8a' },
   claimer: { style: 'messy', hair: '#3a2a20', skin: '#f0a080', shade: '#d07a60', brows: 'angry', mouth: 'open', vein: true, suit: '#6a6a6a', tie: '#3050a0' },
 };
 const FACE_PIX = {};
 for (const k in FACES) FACE_PIX[k] = portrait(FACES[k]);
 ENEMY_PIX.claim = FACE_PIX.claimer;
+for (const k of ['yakuza', 'elder', 'demo', 'giin']) ENEMY_PIX[k] = FACE_PIX[k];
+// 顔のドット絵を使う敵（少し小さめに描く）
+const FACE_EN = { claim: 1, yakuza: 1, elder: 1, demo: 1, giin: 1 };
 
 // 壊せる置き物（床と一緒に流れてくる）
 const OBJ_PIX = {
@@ -600,9 +611,9 @@ const BOSSES = {
 for (const k in BOSSES) BOSSES[k].key = k;
 // 4月はじまり、翌年3月まで12ステージ。各月の月末18:00に上司が来る
 const T1 = ['mail', 'mail', 'chat', 'phone', 'deal'];
-const T2 = ['mail', 'chat', 'phone', 'doc', 'deal', 'claim'];
-const T3 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim'];
-const T4 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim', 'claim'];
+const T2 = ['mail', 'chat', 'phone', 'doc', 'deal', 'claim', 'elder'];
+const T3 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim', 'elder', 'demo', 'yakuza'];
+const T4 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim', 'elder', 'demo', 'yakuza', 'giin', 'giin'];
 const DAYS = [
   { m: 4, last: 30, name: '4月', theme: '新年度', dur: 34, rate: 0.78, types: T1, boss: 'kacho', mid: 'client' },
   { m: 5, last: 31, name: '5月', theme: '五月病', dur: 34, rate: 0.72, types: T1, boss: 'bucho', mid: 'claimer' },
@@ -627,6 +638,10 @@ const ETYPE = {
   meet: { emo: '📅', hp: 26, r: 22, score: 2000, speed: 40, kills: ['会議が中止になった！'] },
   deal: { emo: '💼', hp: 6, r: 15, score: 1200, speed: 80, kills: ['受注！', '契約成立！', '小口受注'] },
   claim: { emo: '😤', hp: 4, r: 14, score: 800, speed: 95, kills: ['お詫び完了', '菓子折りで解決', '論破'] },
+  yakuza: { emo: '😎', hp: 10, r: 15, score: 1500, speed: 85, kills: ['警察に通報した', '組が解散した', '足を洗った'] },
+  elder: { emo: '👴', hp: 11, r: 15, score: 1000, speed: 32, kills: ['話がやっと終わった', '孫の話に切り替わった', 'お昼寝の時間'] },
+  demo: { emo: '📢', hp: 3, r: 14, score: 400, speed: 55, kills: ['解散！', 'シュプレヒコール終了', 'ビラを配り終えた'] },
+  giin: { emo: '🎖️', hp: 16, r: 15, score: 2500, speed: 60, kills: ['裏金を没収！', '辞職会見', '次の選挙で落選'] },
 };
 const OVERMSG = ['今日はもう帰って寝よう…', '明日も来てね（上司より）', '気づけば終電が出ていた', 'デスクで朝を迎えた', '「おつかれ」の一言がしみる', '労基に相談するか迷っている'];
 const MILESTONES = { 30: 'ノってきた！', 60: '仕事の鬼！', 100: 'ゾーンに入った！', 150: '人間をやめた！', 250: '伝説の社員！' };
@@ -669,6 +684,7 @@ const inBtn = (b, x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2;
 
 function newGame() {
   G = { day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, rank: 0, opts: 0, khp: [], kinv: [], kcur: [], kLost: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
+  moneyProp(G);
   startDay();
 }
 function startDay() {
@@ -791,6 +807,11 @@ function tapScreen(x, y) {
     adNext('retry'); retryMonth(false);
   } else if (scene === 'ending') { scene = 'title'; sceneT = 0; }
 }
+// 入るお金に少しだけばらつきを足して、1の位まで動くようにする
+function moneyProp(o) {
+  let v = o.score || 0;
+  Object.defineProperty(o, 'score', { enumerable: true, configurable: true, get() { return v; }, set(n) { v = n > v ? v + (n - v) * (0.97 + Math.random() * 0.06) : n; } });
+}
 function retryMonth(keepMoney) {
   if (!keepMoney) G.score = Math.floor(G.score / 2);
   G.rewardAd = null; G.opts = 0; G.khp = []; G.kinv = []; G.kcur = []; G.weapon = 'hanko'; G.speedLv = 0; G.barrier = 0; G.mental = G.maxMental; G.power = 1; G.bombs = DF().bombs; startDay();
@@ -879,7 +900,8 @@ function update(rdt) {
     if (g.spawnT <= 0) {
       const t = pick(d.types);
       if (t === 'mail' && Math.random() < 0.5) { const x0 = rnd(40, W - 40); for (let i = 0; i < 5; i++) later(i * 0.14, () => { if (!g.boss) spawnEnemy('mail', clamp(x0 + rnd(-10, 10), 20, W - 20)); }); }
-      else if (t !== 'meet' && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) later(i * 0.22, () => { if (!g.boss) spawnEnemy(t, clamp(x0 + dir * i * 34, 20, W - 20)); }); }
+      else if (t === 'demo') { const x0 = rnd(50, W - 170); for (let i = 0; i < 4; i++) spawnEnemy('demo', x0 + i * 40); addText(W / 2, 110, 'デモ行進がやってきた', '#ffd0a0', 12, 1.4); }
+      else if (!['meet', 'yakuza', 'elder', 'giin'].includes(t) && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) later(i * 0.22, () => { if (!g.boss) spawnEnemy(t, clamp(x0 + dir * i * 34, 20, W - 20)); }); }
       else spawnEnemy(t);
       g.spawnT = d.rate * (DF().sp0 + (DF().sp1 - DF().sp0) * LV() / 4) * rnd(0.6, 1.3);
     }
@@ -1068,6 +1090,48 @@ function updateEnemy(e, dt) {
       e.x += Math.sin(e.t * 1.5) * 30 * dt;
       if (e.y >= e.stopY - 1 && e.t <= 5.5 && e.shootT <= 0) { ring(e.x, e.y, Math.max(3, zn(10 + LV() * 2)), e.t, 95, { col: 'yellow', r: 4 }); if (Math.random() < 0.4 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 105, { txt: pick(['値下げ', '相見積もり', '持ち帰ります']), col: 'yellow' }); e.shootT = 1.6 / ZF(); }
       break;
+    case 'yakuza':
+      // 反社の人：止まって因縁をつけ、横にすっと寄ってくる
+      if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 7.5) e.y += e.vy * 1.8 * dt;
+      else { e.vx = clamp((e.vx || 0) + Math.sign(P.x - e.x) * 120 * dt, -90, 90); e.x += e.vx * dt; }
+      if (e.y >= e.stopY - 1 && e.t <= 7.5 && e.shootT <= 0) {
+        fan(e.x, e.y, aim(e.x, e.y), zn(5), 0.7, 150, { col: 'purple', r: 4 });
+        if (Math.random() < 0.6 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 115, { txt: pick(['みかじめ料', '落とし前', 'ナメとんのか', 'どこの組や', '兄貴に言うたる']), col: 'purple' });
+        e.shootT = 1.5 / ZF();
+      }
+      break;
+    case 'elder':
+      // ご意見番のご隠居：ゆっくり来て、長い説教をゆっくりの弾で
+      if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 11) e.y += e.vy * 2 * dt;
+      e.x += Math.sin(e.t * 0.7) * 12 * dt;
+      if (e.y >= e.stopY - 1 && e.t <= 11 && e.shootT <= 0) {
+        const words = ['最近の若いもんは', 'わしの若い頃はな', '昔はもっと働いた', '根性が足りん', 'それでな、話を戻すと'];
+        fire(e.x, e.y, aim(e.x, e.y) + rnd(-0.3, 0.3), 70, { txt: pick(words), col: 'green' });
+        ring(e.x, e.y, Math.max(4, zn(8)), e.t * 0.7, 60, { col: 'green', r: 4 });
+        e.shootT = 2.1 / ZF();
+      }
+      break;
+    case 'demo':
+      // デモ隊：横一列でゆっくり行進し、プラカードの言葉をまっすぐ下に
+      e.y += e.vy * dt; e.x += Math.sin(e.t * 2) * 18 * dt;
+      if (canShoot && e.shootT <= 0) {
+        fire(e.x, e.y + 10, Math.PI / 2, 95, { txt: pick(['反対！', '断固抗議', '撤回せよ', '説明しろ', '残業反対']), col: 'red' });
+        if (Math.random() < ZF()) fan(e.x, e.y, Math.PI / 2, 2, 0.5, 120, { col: 'red', r: 3.5 });
+        e.shootT = rnd(1.8, 2.6) / ZF();
+      }
+      break;
+    case 'giin':
+      // 議員先生：止まって答弁をまき散らす。ときどき「ノーコメント」で弾が効かない
+      if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 9) e.y -= e.vy * dt;
+      e.x += Math.sin(e.t * 1.2) * 20 * dt;
+      e.guard = Math.max(0, (e.guard || 0) - dt);
+      if (e.guard > 0) e.hp = Math.max(e.hp, e.gHp); else if (e.y >= e.stopY - 1 && Math.random() < dt * 0.25) { e.guard = 1.3; e.gHp = e.hp; addText(e.x, e.y - 26, 'ノーコメント', '#c9c9ff', 11, 1.2); }
+      if (e.y >= e.stopY - 1 && e.t <= 9 && e.shootT <= 0) {
+        ring(e.x, e.y, Math.max(5, zn(12 + LV() * 2)), e.t, 100, { col: 'blue', r: 4 });
+        fire(e.x, e.y, aim(e.x, e.y), 105, { txt: pick(['遺憾です', '記憶にございません', '前向きに検討', '秘書がやりました', '適切に対処します']), col: 'blue' });
+        e.shootT = 1.7 / ZF();
+      }
+      break;
     case 'claim':
       // クレーマー：まっすぐ追いかけてきて怒鳴る
       { const a = Math.atan2(P.y - e.y, P.x - e.x), sp = e.vy * (e.y < P.y - 120 ? 1 : 0.4); e.x += Math.cos(a) * sp * dt * 0.8; e.y += Math.max(30, Math.sin(a) * sp) * dt; }
@@ -1081,16 +1145,18 @@ function killEnemy(e) {
   g.combo++; g.comboT = 1.6; g.maxCombo = Math.max(g.maxCombo, g.combo); g.dayKills++;
   if (MILESTONES[g.combo]) { g.milestone = { txt: g.combo + ' HIT！', sub: MILESTONES[g.combo], t: 1.8 }; sfx(660, 0.1, 'square', 0.05); sfx(990, 0.2, 'square', 0.05); sfx(1320, 0.3, 'square', 0.04); }
   const mul = 1 + Math.floor(g.combo / 10);
-  const pts = def.score * mul; g.score += pts;
+  const pts = def.score * mul * (0.96 + Math.random() * 0.08); g.score += pts;
   burst(e.x, e.y, e.type === 'meet' ? 26 : 10, ['#ffffff', '#ffe28a', '#ff9db8', '#bfe3ff']);
   coinBurst(e.x, e.y, e.type === 'meet' ? 8 : e.type === 'deal' ? 5 : 1);
   addText(e.x, e.y - 8, '+' + yen(pts), mul > 1 ? '#ffd84a' : '#fff', mul > 1 ? 13 : 11, 0.7);
-  if (e.type === 'meet' || e.type === 'deal' || Math.random() < 0.12) addText(e.x, e.y + 14, pick(def.kills), e.type === 'deal' ? '#ffd84a' : '#8affc1', 11, 1.1);
+  if (['meet', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) || Math.random() < 0.12) addText(e.x, e.y + 14, pick(def.kills), e.type === 'deal' ? '#ffd84a' : '#8affc1', 11, 1.1);
   sfx(e.type === 'meet' ? 150 : 420, e.type === 'meet' ? 0.35 : 0.08, 'square', 0.04, -200);
   if (e.type === 'meet') noise(0.3, 0.1);
+  if (e.type === 'giin') { const b = 1800 * (0.9 + Math.random() * 0.2); g.score += b; coinBurst(e.x, e.y, 14); addText(e.x, e.y - 24, '裏金を回収 +' + yen(b), '#ffd84a', 12, 1.4); }
+  if (e.type === 'yakuza') { coinBurst(e.x, e.y, 6); g.shake = Math.max(g.shake, 0.2); }
   const kc = e.type === "deal" ? 0.25 : e.type === "meet" ? 0.35 : 0.012;
   if (Math.random() < kc) { g.items.push({ type: "kohai", x: e.x, y: e.y }); return; }
-  const chance = e.type === 'meet' ? 1 : (e.type === 'doc' || e.type === 'deal') ? 0.4 : e.type === 'claim' ? 0.18 : 0.09;
+  const chance = e.type === 'meet' ? 1 : ['doc', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) ? 0.4 : e.type === 'claim' ? 0.18 : 0.09;
   if (Math.random() < chance) {
     const r = Math.random();
     const type = Math.random() < 0.18 ? badType() : r < 0.25 ? 'weapon' : r < 0.45 ? 'coffee' : r < 0.6 ? 'onigiri' : r < 0.7 ? 'yukyu' : r < 0.8 ? 'energy' : r < 0.9 ? 'speed' : 'barrier';
@@ -1623,7 +1689,10 @@ function drawPlay() {
   for (const e of g.en) {
     if (e.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 3, 0, 7); ctx.fill(); }
     if (e.type === 'claim') { ctx.fillStyle = 'rgba(255,40,40,0.25)'; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4 + Math.sin(bgT * 20) * 2, 0, 7); ctx.fill(); }
-    blitPix(ENEMY_PIX[e.type], e.x + (e.type === "claim" ? rnd(-1, 1) : 0), e.y, e.type === "meet" ? 3 : e.type === "claim" ? 1.5 : 2);
+    if (e.type === 'giin' && e.guard > 0) { ctx.strokeStyle = 'rgba(200,200,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(160,160,255,0.18)'; ctx.fill(); }
+    if (e.type === 'demo') { ctx.fillStyle = '#7a5a3a'; ctx.fillRect(e.x + 14, e.y - 30, 2, 22); ctx.fillStyle = '#f4f0e0'; ctx.fillRect(e.x + 4, e.y - 40, 22, 13); drawText('反対', e.x + 15, e.y - 33, 8, '#c0102a', 'center', true, false); }
+    blitPix(ENEMY_PIX[e.type], e.x + (e.type === "claim" || e.type === 'yakuza' ? rnd(-1, 1) : 0), e.y, e.type === "meet" ? 3 : FACE_EN[e.type] ? 1.5 : 2);
+    if (e.type === 'elder' && Math.floor(bgT * 2 + e.baseX) % 2) drawText('くどくど', e.x, e.y + 24, 8, '#bfe8bf');
   }
   const B = g.boss;
   if (B && B.wait <= 0) {
@@ -1926,10 +1995,10 @@ function drawOver() {
   }
 }
 function rankOf(s) {
-  if (s >= 1000000) return ['伝説の定時退社マン', '会長があなたの名前を覚えた'];
-  if (s >= 720000) return ['定時の鬼', "毎月、締め日に定時で消える"];
-  if (s >= 480000) return ['そこそこ帰れる人', '週に2回はドラマを観られる'];
-  if (s >= 260000) return ['残業の常連', '警備員さんと仲がいい'];
+  if (s >= 100000) return ['伝説の定時退社マン', '会長があなたの名前を覚えた'];
+  if (s >= 72000) return ['定時の鬼', "毎月、締め日に定時で消える"];
+  if (s >= 48000) return ['そこそこ帰れる人', '週に2回はドラマを観られる'];
+  if (s >= 26000) return ['残業の常連', '警備員さんと仲がいい'];
   return ['会社に住んでる人', '住民票を会社に移す日も近い'];
 }
 function drawEnding() {
