@@ -1738,7 +1738,6 @@ function drawTitle() {
   const foes = ["kacho", "bucho", "torishimari", "client", "claimer", "shacho", "kaicho"];
   foes.forEach((f, i) => blitPix(FACE_PIX[f], 30 + i * 50, 330 + Math.sin(bgT * 3 + i) * 5, 1.75));
   blitPix(playerPix, W / 2 + 7, 236, 3);
-  drawText('くそゲーPJ③', W / 2, 92, 13, '#ff8fb5');
   drawText('定時弾幕', W / 2, 136, 50, '#fff');
   drawText('〜 企業戦士、定時に帰還せよ 〜', W / 2, 180, 15, '#ffd84a');
   panel(354, 214);
