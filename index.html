@@ -414,14 +414,27 @@ const FACES = {
   elder: { style: 'bald', hair: '#e8e8e8', brow: '#d8d8d8', eyes: 'glasses', glassCol: '#8a6a3a', mouth: 'open', wrinkle: true, suit: '#8a7a5a', noTie: true, shirt: '#d8d0c0' },
   demo: { style: 'short', hair: '#2a2a30', brows: 'angry', mouth: 'open', hachi: true, suit: '#4a6a4a', noTie: true, shirt: '#e8e8e8' },
   giin: { style: 'side', hair: '#8a8a90', eyes: 'glasses', glassCol: '#c0a040', mouth: 'smile', sweat: true, badge: true, suit: '#1a1a24', tie: '#6a2a8a' },
+  hoken: { style: 'side', hair: '#5a3a22', mouth: 'smile', blush: true, suit: '#e07a9a', tie: '#ffffff', bow: true },
+  consul: { style: 'pomp', hair: '#3a2a20', eyes: 'glasses', glassCol: '#2f6bd8', mouth: 'smile', suit: '#2f5a8a', noTie: true, shirt: '#ffffff' },
+  spy: { style: 'short', hair: '#0e0e14', eyes: 'sun', mouth: 'flat', suit: '#0e0e14', tie: '#0e0e14' },
   claimer: { style: 'messy', hair: '#3a2a20', skin: '#f0a080', shade: '#d07a60', brows: 'angry', mouth: 'open', vein: true, suit: '#6a6a6a', tie: '#3050a0' },
 };
 const FACE_PIX = {};
 for (const k in FACES) FACE_PIX[k] = portrait(FACES[k]);
 ENEMY_PIX.claim = FACE_PIX.claimer;
-for (const k of ['yakuza', 'elder', 'demo', 'giin']) ENEMY_PIX[k] = FACE_PIX[k];
+for (const k of ['yakuza', 'elder', 'demo', 'giin', 'hoken', 'consul', 'spy']) ENEMY_PIX[k] = FACE_PIX[k];
 // 顔のドット絵を使う敵（少し小さめに描く）
-const FACE_EN = { claim: 1, yakuza: 1, elder: 1, demo: 1, giin: 1 };
+const FACE_EN = { claim: 1, yakuza: 1, elder: 1, demo: 1, giin: 1, hoken: 1, consul: 1, spy: 1 };
+Object.assign(ENEMY_PIX, {
+  fax: mapSprite(['...kkkkkkkkk....', '...kwwwwwwwk....', '...kwllllwwk....', '...kwwwwwwwk....', 'kkkkkkkkkkkkkkkk', 'kGGGGGGGGGGGGGGk', 'kGkkkkkGGcGcGcGk', 'kGkggggkGGGGGGGk', 'kGkkkkkGGcGcGcGk', 'kGGGGGGGGGGGGGGk', 'kdkkkkkkkkkkkkdk', 'kdwwwwwwwwwwwwdk', 'kkkkkkkkkkkkkkkk'], { k: PK, w: '#ffffff', l: '#9aa0ab', G: '#c9ccd6', d: '#8a90a0', g: '#1fd17a', c: '#4a5060' }),
+  clock: mapSprite(['.kkk........kkk.', 'kyyyk.kkkk.kyyyk', 'kyykkRRRRRRkkyyk', '.kkRRwwwwwwRRkk.', '..kRwwwkkwwwRk..', '.kRwwwwkkwwwwRk.', '.kRwwwwkkwwwwRk.', '.kRwwwwkkkkwwRk.', '.kRwwwwwwwwwwRk.', '.kRwwwwwwwwwwRk.', '..kRwwwwwwwwRk..', '..kkRRwwwwRRkk..', '.kRkkkRRRRkkkRk.', '.kkk..kkkk..kkk.'], { k: PK, y: '#ffcc33', R: '#e0303a', w: '#ffffff' }),
+  sns: mapSprite(['.......kk.......', '......kRk.......', '.....kRRk..k....', '..k..kRRRkkRk...', '.kRkkRRRRRRRk...', '.kRRRROORRRRRk..', '.kRROOOOORRRRk..', 'kRROOYYOOORRRRk.', 'kRROYYYYYOORRRk.', 'kROkkYYYkkYORRk.', 'kROYkYYYkYYORRk.', '.kROYYkkYYYORk..', '.kRROYkkYYORRk..', '..kkRROOORRkk...', '....kkkkkkk.....'], { k: PK, R: '#e0303a', O: '#ff8a1e', Y: '#ffe14a' }),
+  virus: mapSprite(['.......kk.......', '..kk..kPPk..kk..', '.kPPk.kPPk.kPPk.', '..kPPkPPPPkPPk..', '...kPPPPPPPPk...', '.kkPPkkPPkkPPkk.', 'kPPPPwkPPkwPPPPk', 'kPPPPPPPPPPPPPPk', '.kkPPkwkwkwPPkk.', '...kPkkkkkkPk...', '..kPPkPPPPkPPk..', '.kPPk.kPPk.kPPk.', '..kk..kPPk..kk..', '.......kk.......'], { k: PK, P: '#8a4ae0', w: '#ffffff' }),
+  vmini: mapSprite(['...kk...', '.kkPPkk.', 'kPPPPPPk', 'kPwkkwPk', 'kPPPPPPk', '.kPkkPk.', '..kPPk..', '...kk...'], { k: PK, P: '#c08aff', w: '#ffffff' }),
+  camera: mapSprite(['......kkkk......', '......kggk......', '......kggk......', '.kkkkkkggkkkkkk.', 'kwwwwwwwwwwwwwwk', 'kwwwwwwwwwwwwrwk', 'kggggggggggggggk', '.kkkkbbbbbbkkkk.', '...kbbccccbbk...', '...kbcwwcccbk...', '...kbcwccccbk...', '...kbbccccbbk...', '....kbbbbbbk....', '.....kkkkkk.....'], { k: PK, w: '#e6e8ee', g: '#9aa0ab', r: '#ff3030', b: '#22262e', c: '#2f6bd8' }),
+  ghost: mapSprite(['.....kkkkkk.....', '...kkwwwwwwkk...', '..kwwwwwwwwwwk..', '.kwwwwwwwwwwwwk.', '.kwwkkwwwwkkwwk.', '.kwwkkwwwwkkwwk.', '.kwwbwwwwwwbwwk.', '.kwwwwwkkwwwwwk.', '.kwwwwwkkwwwwwk.', '.kwwwwwrrwwwwwk.', '.kwwwwwrrwwwwwk.', '.kwwwwwrrwwwwwk.', '.kwwkwwrwwwkwwk.', '.kwk.kwwwwk.kwk.', '..k...kkkk...k..'], { k: PK, w: '#dfe6ff', b: '#7ac8ff', r: '#b01030' }),
+});
+
 
 // 壊せる置き物（床と一緒に流れてくる）
 const OBJ_PIX = {
@@ -657,13 +670,14 @@ const BOSSES = {
 };
 for (const k in BOSSES) BOSSES[k].key = k;
 // 4月はじまり、翌年3月まで12ステージ。各月の月末18:00に上司が来る
-const T1 = ['mail', 'mail', 'chat', 'phone', 'deal'];
-const T2 = ['mail', 'chat', 'phone', 'doc', 'deal', 'claim', 'elder'];
-const T3 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim', 'elder', 'demo', 'yakuza'];
-const T4 = ['mail', 'chat', 'phone', 'doc', 'meet', 'deal', 'claim', 'elder', 'demo', 'yakuza', 'giin', 'giin'];
+const T1 = ['mail', 'mail', 'mail', 'chat', 'phone', 'deal', 'fax', 'clock'];
+const T1b = [...T1, 'chat', 'sns', 'hoken'];
+const T2 = ['mail', 'mail', 'chat', 'phone', 'doc', 'deal', 'claim', 'elder', 'fax', 'clock', 'sns', 'hoken', 'spy'];
+const T3 = [...T2, 'chat', 'meet', 'demo', 'yakuza', 'virus', 'consul', 'camera'];
+const T4 = [...T3, 'mail', 'claim', 'giin', 'giin', 'ghost', 'ghost'];
 const DAYS = [
   { m: 4, last: 30, name: '4月', theme: '新年度', dur: 34, rate: 0.78, types: T1, boss: 'kacho', mid: 'client' },
-  { m: 5, last: 31, name: '5月', theme: '五月病', dur: 34, rate: 0.72, types: T1, boss: 'bucho', mid: 'claimer' },
+  { m: 5, last: 31, name: '5月', theme: '五月病', dur: 34, rate: 0.72, types: T1b, boss: 'bucho', mid: 'claimer' },
   { m: 6, last: 30, name: '6月', theme: '株主総会', dur: 36, rate: 0.68, types: T2, boss: 'torishimari', mid: 'client' },
   { m: 7, last: 31, name: '7月', theme: '上期の経費精算', dur: 36, rate: 0.64, types: T2, boss: 'keiri', mid: 'claimer' },
   { m: 8, last: 31, name: '8月', theme: '真夏のノルマ', dur: 38, rate: 0.6, types: T3, boss: 'honbu', mid: 'client' },
@@ -689,7 +703,22 @@ const ETYPE = {
   elder: { emo: '👴', hp: 11, r: 15, score: 1000, speed: 32, kills: ['話がやっと終わった', '孫の話に切り替わった', 'お昼寝の時間'] },
   demo: { emo: '📢', hp: 3, r: 14, score: 400, speed: 55, kills: ['解散！', 'シュプレヒコール終了', 'ビラを配り終えた'] },
   giin: { emo: '🎖️', hp: 16, r: 15, score: 2500, speed: 60, kills: ['裏金を没収！', '辞職会見', '次の選挙で落選'] },
+  fax: { hp: 6, r: 15, score: 600, speed: 80, kills: ['紙詰まり', '受信拒否', '脱FAX達成'] },
+  clock: { hp: 5, r: 14, score: 700, speed: 85, kills: ['締切に間に合った！', '締切が延びた！'] },
+  sns: { hp: 5, r: 14, score: 800, speed: 60, kills: ['鎮火した', '通知オフ', 'アカウント削除'] },
+  hoken: { hp: 7, r: 15, score: 900, speed: 75, kills: ['間に合ってます', 'もう入ってます'] },
+  spy: { hp: 6, r: 15, score: 1500, speed: 105, kills: ['機密を取り返した！'] },
+  virus: { hp: 8, r: 15, score: 900, speed: 55, kills: ['隔離した', '駆除完了'] },
+  vmini: { hp: 2, r: 9, score: 200, speed: 80, kills: ['駆除'] },
+  consul: { hp: 9, r: 15, score: 1300, speed: 75, kills: ['契約を打ち切った', '結論、自分でやる'] },
+  camera: { hp: 10, r: 15, score: 1200, speed: 80, kills: ['死角に入った', '電源を抜いた'] },
+  ghost: { hp: 9, r: 15, score: 1600, speed: 38, kills: ['成仏した', '残業代が払われた'] },
 };
+// 初めて出たときに名前を出す
+const ENAME = { mail: 'メール', chat: 'チャット', phone: '電話', doc: '書類', meet: '定例会議', deal: '商談', claim: 'クレーマー', yakuza: '反社の人', elder: 'ご意見番', demo: 'デモ隊', giin: '議員先生', fax: 'FAX', clock: '締切', sns: '炎上', hoken: '保険の営業', spy: '産業スパイ', virus: 'ウイルス', consul: 'コンサル', camera: '監視カメラ', ghost: 'サビ残の亡霊' };
+// 編隊を組まずに1体で来る敵
+const SOLO = new Set(['meet', 'yakuza', 'elder', 'giin', 'fax', 'clock', 'sns', 'hoken', 'spy', 'virus', 'consul', 'camera', 'ghost']);
+
 const OVERMSG = ['今日はもう帰って寝よう…', '明日も来てね（上司より）', '気づけば終電が出ていた', 'デスクで朝を迎えた', '「おつかれ」の一言がしみる', '労基に相談するか迷っている'];
 const MILESTONES = { 30: 'ノってきた！', 60: '仕事の鬼！', 100: 'ゾーンに入った！', 150: '人間をやめた！', 250: '伝説の社員！' };
 
@@ -705,8 +734,8 @@ const WEAPONS = {
 let scene = 'title', sceneT = 0, G = null, bgT = 0, bgScroll = 0;
 // 難易度。ふつう＝控えめ、大弾幕＝弾は画面を埋めるほど多いが遅く、当たり判定は小さい（見て避けて楽しむ）
 const DIFFS = {
-  normal: { name: 'ふつう', sub: '定時派', z0: 0.3, z1: 0.8, sp0: 0.95, sp1: 0.8, bossHp: 1.0, midHp: 1.1, spd: 1.0, midSpd: 1.0, ft: 1.0, aim: 2.4, midAim: 2.8, rage2: false, rageAt: 0.35, dumpMin: 8, dumpMax: 11, dumpN: 1, bullet: 0.9, bombs: 4, hiKey: 'kusoge3_hi', col: '#2f8bff' },
-  hard: { name: '大弾幕', sub: '社畜', z0: 0.5, z1: 1.0, dens: 1.9, sp0: 0.85, sp1: 0.75, bossHp: 1.2, midHp: 1.3, spd: 0.95, midSpd: 0.95, ft: 0.72, aim: 3.2, midAim: 3.6, rage2: true, rageAt: 0.5, dumpMin: 10, dumpMax: 14, dumpN: 1, bullet: 0.74, bombs: 4, hit: 0.55, hitR: 1.6, graze: 2, hiKey: 'kusoge3_hi_danmaku', col: '#ff2d6a' },
+  normal: { name: 'ふつう', sub: '定時派', z0: 0.3, z1: 0.88, sp0: 0.95, sp1: 0.8, bossHp: 1.0, midHp: 1.1, spd: 1.0, midSpd: 1.0, ft: 1.0, aim: 2.4, midAim: 2.8, rage2: false, rageAt: 0.35, dumpMin: 8, dumpMax: 11, dumpN: 1, bullet: 0.9, bombs: 4, hiKey: 'kusoge3_hi', col: '#2f8bff' },
+  hard: { name: '大弾幕', sub: '社畜', z0: 0.5, z1: 1.2, dens: 1.9, sp0: 0.85, sp1: 0.75, bossHp: 1.2, midHp: 1.3, spd: 0.95, midSpd: 0.95, ft: 0.72, aim: 3.2, midAim: 3.6, rage2: true, rageAt: 0.5, dumpMin: 10, dumpMax: 14, dumpN: 1, bullet: 0.74, bombs: 4, hit: 0.55, hitR: 1.6, graze: 2, hiKey: 'kusoge3_hi_danmaku', col: '#ff2d6a' },
 };
 let diff = 'normal';
 const DF = () => DIFFS[diff];
@@ -741,7 +770,7 @@ function startDay() {
     spawnT: 2, fireT: 0, laserOn: false, laserHitY: 0, boss: null, bossPhase: false, bossDead: 0, midDone: false, midResult: null,
     banner: { txt: D().name, sub: D().theme + '　' + D().m + '月1日 出社', t: 2.4 },
     events: G.day === 0 ? [{ at: 0.25, type: types[0] }] : [{ at: 0.25, type: types[0] }, { at: 0.75, type: types[1] }],
-    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
+    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], lz: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
   scene = 'play'; sceneT = 0;
@@ -765,11 +794,13 @@ function spawnEnemy(type, x) {
   const d = ETYPE[type], mul = 1 + LV() * 0.07;
   x = x ?? rnd(26, W - 26);
   G.en.push({ type, x, y: -26, baseX: x, hp: Math.ceil(d.hp * (1 + LV() * 0.25)), r: d.r, t: 0, vx: 0, vy: d.speed * mul, shootT: rnd(0.6, 1.4), stopY: rnd(90, 210), flash: 0 });
+  if (!G.seen) G.seen = {};
+  if (!G.seen[type]) { G.seen[type] = 1; G.en[G.en.length - 1].tag = 3; }
 }
 const bmul = () => (1 + LV() * 0.07) * DF().bullet;
 function fire(x, y, ang, spd, opt = {}) {
   spd *= bmul() * (G.spdBoost || 1);
-  G.eb.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: opt.r || 4, col: opt.col || 'pink', txt: opt.txt, acc: opt.acc || 0, min: opt.min || 0, t: 0, turn: opt.turn || 0, gz: 0 });
+  G.eb.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: opt.r || 4, col: opt.col || 'pink', txt: opt.txt, acc: opt.acc || 0, min: opt.min || 0, t: 0, turn: opt.turn || 0, gz: 0, wave: opt.wave || 0, av: opt.av || 0, home: opt.home || 0, split: opt.split || 0, bounce: opt.bounce || 0 });
 }
 const aim = (x, y) => Math.atan2(G.player.y - y, G.player.x - x);
 function fan(x, y, base, n, spread, spd, opt) { for (let i = 0; i < n; i++) fire(x, y, base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread), spd, opt); }
@@ -876,6 +907,7 @@ function useBomb() {
   for (const b of G.eb) { G.fx.push({ x: b.x, y: b.y, vx: 0, vy: -60, life: 0.4, col: '#ffe680', sz: 3 }); G.score += 10; }
   if (G.eb.length) coinBurst(G.player.x, G.player.y - 60, Math.min(30, G.eb.length / 3));
   G.eb.length = 0;
+  G.lz = [];
   for (const e of G.en) e.hp -= 30;
   for (const o of G.objs) if (!o.broken) hitObj(o, 30);
   if (G.boss && G.boss.arrived && !G.boss.leaving) G.boss.hp -= 40;
@@ -948,7 +980,7 @@ function update(rdt) {
       const t = pick(d.types);
       if (t === 'mail' && Math.random() < 0.5) { const x0 = rnd(40, W - 40); for (let i = 0; i < 5; i++) later(i * 0.14, () => { if (!g.boss) spawnEnemy('mail', clamp(x0 + rnd(-10, 10), 20, W - 20)); }); }
       else if (t === 'demo') { const x0 = rnd(50, W - 170); for (let i = 0; i < 4; i++) spawnEnemy('demo', x0 + i * 40); addText(W / 2, 110, 'デモ行進がやってきた', '#ffd0a0', 12, 1.4); }
-      else if (!['meet', 'yakuza', 'elder', 'giin'].includes(t) && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) later(i * 0.22, () => { if (!g.boss) spawnEnemy(t, clamp(x0 + dir * i * 34, 20, W - 20)); }); }
+      else if (!SOLO.has(t) && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) later(i * 0.22, () => { if (!g.boss) spawnEnemy(t, clamp(x0 + dir * i * 34, 20, W - 20)); }); }
       else spawnEnemy(t);
       g.spawnT = d.rate * (DF().sp0 + (DF().sp1 - DF().sp0) * LV() / 4) * rnd(0.6, 1.3);
     }
@@ -1050,9 +1082,16 @@ function update(rdt) {
       if (b.acc > 0 && ns > 260) ns = 260;
       const k = ns / (Math.hypot(b.vx, b.vy) || 1); b.vx *= k; b.vy *= k;
     }
+    if (b.av && b.t < 2.4) { const c = Math.cos(b.av * dt), n = Math.sin(b.av * dt), vx = b.vx; b.vx = vx * c - b.vy * n; b.vy = vx * n + b.vy * c; }
+    if (b.home > 0) { b.home -= dt; const a = Math.atan2(b.vy, b.vx), sp = Math.hypot(b.vx, b.vy); let d = aim(b.x, b.y) - a; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; const na = a + clamp(d, -1.3 * dt, 1.3 * dt); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; }
     b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.wave) { const sp = Math.hypot(b.vx, b.vy) || 1, w = Math.cos(b.t * 5) * b.wave * dt; b.x -= b.vy / sp * w; b.y += b.vx / sp * w; }
+    if (b.bounce > 0 && ((b.x < 6 && b.vx < 0) || (b.x > W - 6 && b.vx > 0))) { b.vx = -b.vx; b.bounce--; }
+    if (b.split && b.t > 0.9) { b.dead = true; ring(b.x, b.y, b.split, rnd(0, 6.28), 100, { col: b.col, r: 3.5 }); burst(b.x, b.y, 5, ['#ffb300', '#ff5a5a']); }
   }
-  g.eb = g.eb.filter(b => b.x > -30 && b.x < W + 30 && b.y > -40 && b.y < H + 30);
+  g.eb = g.eb.filter(b => !b.dead && b.x > -30 && b.x < W + 30 && b.y > -40 && b.y < H + 30);
+  for (const l of g.lz) { l.t += dt; if (l.t < 0.55 && l.e.hp > 0) l.x = l.e.x; }
+  g.lz = g.lz.filter(l => l.e.hp > 0 && l.t < 1.5);
   const hitR = DF().hitR || 2.5, hitK = DF().hit || 0.8;
   if (!g.bossDead) {
     for (const b of g.eb) {
@@ -1074,6 +1113,7 @@ function update(rdt) {
       }
     }
     if (P.inv <= 0) for (const e of g.en) if ((e.x - P.x) ** 2 + (e.y - P.y) ** 2 < (e.r * 0.6 + hitR) ** 2) { if (g.barrier > 0) { e.hp -= 10; blockShot(e.x, e.y); P.inv = 0.6; } else playerHit(); break; }
+    if (P.inv <= 0) for (const l of g.lz) if (l.t > 1 && P.y > l.y && Math.abs(P.x - l.x) < 9 + hitR) { if (g.barrier > 0) { blockShot(P.x, P.y); P.inv = 0.6; } else playerHit('監視されていた…'); break; }
     g.eb = g.eb.filter(b => !b.dead);
   }
 
@@ -1111,10 +1151,26 @@ function update(rdt) {
   if (g.bossDead) { g.bossDead -= rdt; if (g.bossDead <= 0) { scene = 'dayclear'; sceneT = 0; calcClear(); } }
 }
 
+const ALT = {
+  chat: e => { for (const w of [70, -70]) fire(e.x, e.y, aim(e.x, e.y), 125, { col: 'blue', r: 3.5, wave: w }); return 1.9; },
+  phone: e => { ring(e.x, e.y, Math.max(3, zn(8)), e.t, 105, { col: 'yellow', wave: 60 }); return 1.6; },
+  doc: e => { fan(e.x, e.y, Math.PI / 2, Math.max(2, zn(5)), 2.2, 135, { col: 'purple', bounce: 2 }); return 1.6; },
+  meet: e => { const n = Math.max(3, zn(9)); ring(e.x, e.y, n, e.t, 110, { col: 'green', av: 0.9 }); ring(e.x, e.y, n, e.t, 110, { col: 'blue', av: -0.9 }); return 1.9; },
+  deal: e => { ring(e.x, e.y, Math.max(3, zn(8)), e.t, 200, { col: 'yellow', acc: -280, min: 15, turn: 130 }); return 1.9; },
+  claim: e => { for (let i = 0; i < Math.max(2, zn(5)); i++) later(i * 0.09, () => { if (e.hp > 0) fire(e.x, e.y, aim(e.x, e.y), 170, { col: 'red', r: 3.5 }); }); return 1.5; },
+  yakuza: e => { fire(e.x, e.y, aim(e.x, e.y), 120, { col: 'purple', r: 6, split: Math.max(4, zn(9)) }); return 1.7; },
+  demo: e => { fan(e.x, e.y, Math.PI / 2, 2, 1.6, 110, { col: 'red', r: 3.5, bounce: 1 }); return 2.4; },
+  giin: e => { for (let i = 0; i < Math.max(2, zn(4)); i++) fire(e.x, e.y, Math.PI / 2 + (i % 2 ? 1 : -1) * (0.5 + i * 0.2), 105, { col: 'blue', home: 2 }); return 1.9; },
+};
+const STOPPER = new Set(['doc', 'deal', 'yakuza', 'giin']);
 function updateEnemy(e, dt) {
   const P = G.player; e.t += dt; e.flash = Math.max(0, e.flash - dt);
   e.shootT -= dt;
   const canShoot = e.y > 20 && e.y < P.y - 60;
+  if (e.tag > 0) e.tag -= dt;
+  if (e.shootT <= 0 && canShoot && ALT[e.type] && LV() >= (e.type === 'chat' ? 0.7 : 0.3) && (!STOPPER.has(e.type) || (e.y >= e.stopY - 1 && e.t < 5.5)) && Math.random() < 0.45) e.shootT = ALT[e.type](e) / ZF();
+  // 止まって撃つ敵の共通の動き
+  const hold = sec => { if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > sec) e.y += e.vy * 1.6 * dt; else return canShoot && e.shootT <= 0; return false; };
   switch (e.type) {
     case 'mail': e.y += e.vy * dt; break;
     case 'chat':
@@ -1138,6 +1194,43 @@ function updateEnemy(e, dt) {
       if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 5.5) { e.y -= e.vy * 1.2 * dt; }
       e.x += Math.sin(e.t * 1.5) * 30 * dt;
       if (e.y >= e.stopY - 1 && e.t <= 5.5 && e.shootT <= 0) { ring(e.x, e.y, Math.max(3, zn(10 + LV() * 2)), e.t, 95, { col: 'yellow', r: 4 }); if (Math.random() < 0.4 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 105, { txt: pick(['値下げ', '相見積もり', '持ち帰ります']), col: 'yellow' }); e.shootT = 1.6 / ZF(); }
+      break;
+    case 'fax': // 紙を一直線に吐き出し続ける
+      if (hold(7)) { const a = aim(e.x, e.y); for (let i = 0; i < Math.max(3, zn(9)); i++) later(i * 0.1, () => { if (e.hp > 0) fire(e.x, e.y + 8, a, 140, { col: 'blue', r: 3.5 }); }); if (Math.random() < ZF()) fire(e.x, e.y, a, 95, { txt: pick(['受信中', '送付状', 'ピーガガガ']), col: 'blue' }); e.shootT = 2 / ZF(); }
+      break;
+    case 'clock': // 3秒以内に倒さないと大爆発
+      if (e.y < e.stopY) e.y += e.vy * dt;
+      else { e.fuse = (e.fuse ?? 3) - dt; if (e.fuse <= 0) { const n = Math.max(6, zn(20)); ring(e.x, e.y, n, 0, 120, { col: 'red' }); ring(e.x, e.y, n, 0.15, 80, { col: 'yellow' }); addText(e.x, e.y, '締切です！', '#ff5a5a', 15, 1.4); burst(e.x, e.y, 24, ['#ff5a5a', '#ffe14a']); noise(0.3, 0.12); G.shake = Math.max(G.shake, 0.25); e.y = H + 99; } }
+      break;
+    case 'sns': // 拡散：途中ではじけて広がる弾
+      e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 1.7) * 70, 18, W - 18);
+      if (canShoot && e.shootT <= 0) { fire(e.x, e.y, aim(e.x, e.y), 115, { txt: pick(['拡散希望', '晒します', '特定しました']), col: 'red', split: Math.max(4, zn(9)) }); e.shootT = 1.9 / ZF(); }
+      break;
+    case 'hoken': // どこまでも追ってくるご提案
+      e.x += Math.sin(e.t) * 18 * dt;
+      if (hold(7)) { const n = Math.max(1, zn(3)); for (let i = 0; i < n; i++) fire(e.x, e.y, Math.PI / 2 + (n > 1 ? (i / (n - 1) - 0.5) * 2.4 : 0), 95, { txt: i ? '' : pick(['ご提案', '5分だけ', '将来不安では？']), col: 'pink', r: 5, home: 2.6 }); e.shootT = 2.1 / ZF(); }
+      break;
+    case 'spy': // 画面を横切って逃げる。倒すと大金
+      if (!e.dir) { e.dir = Math.random() < 0.5 ? -1 : 1; e.x = e.dir > 0 ? -20 : W + 20; e.y = rnd(95, 220); }
+      e.x += e.dir * e.vy * dt; e.y += Math.sin(e.t * 5) * 30 * dt;
+      if (e.x > 10 && e.x < W - 10 && e.shootT <= 0) { for (const w of [80, -80]) fire(e.x, e.y, Math.PI / 2, 110, { col: 'green', r: 3.5, wave: w }); e.shootT = 0.7 / ZF(); }
+      break;
+    case 'virus': // 壁で跳ね返る弾。倒すと2つに分かれる
+      e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 2.2) * 40, 18, W - 18);
+      if (canShoot && e.shootT <= 0) { ring(e.x, e.y, Math.max(3, zn(8)), e.t, 130, { col: 'purple', bounce: 2 }); e.shootT = 1.8 / ZF(); }
+      break;
+    case 'vmini': e.y += e.vy * dt; e.x = clamp(e.x + Math.sin(e.t * 6 + e.baseX) * 90 * dt, 12, W - 12); break;
+    case 'consul': // うず巻きに曲がる弾で煙に巻く
+      if (hold(8)) { e.side = -(e.side || 1); ring(e.x, e.y, Math.max(4, zn(12)), e.t, 115, { col: e.side > 0 ? 'blue' : 'pink', av: e.side * 1.1 }); if (Math.random() < 0.6) fire(e.x, e.y, aim(e.x, e.y), 95, { txt: pick(['シナジー', 'フレームワーク', '結論から言うと', 'アジェンダ', '知らんけど']), col: 'blue' }); e.shootT = 1.4 / ZF(); }
+      break;
+    case 'camera': // 赤い線で予告してから縦のビーム
+      if (e.y >= e.stopY && !G.lz.some(l => l.e === e)) e.x += clamp(P.x - e.x, -70, 70) * dt;
+      if (hold(9) && !G.lz.some(l => l.e === e)) { G.lz.push({ e, x: e.x, y: e.y + 10, t: 0 }); sfx(1200, 0.12, 'square', 0.03); later(1, () => { if (e.hp > 0) sfx(160, 0.4, 'sawtooth', 0.05, 120); }); e.shootT = 2.2 / ZF(); }
+      break;
+    case 'ghost': // 消えているあいだは弾が効かない
+      e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 0.9) * 80, 18, W - 18);
+      if (e.t % 3.4 > 2.2) { if (!(e.guard > 0)) e.gHp = e.hp; e.guard = 1; e.hp = Math.max(e.hp, e.gHp); } else e.guard = 0;
+      if (canShoot && e.shootT <= 0) { fan(e.x, e.y, aim(e.x, e.y), Math.max(2, zn(5)), 1.2, 85, { col: 'green', r: 5, wave: 90 }); if (Math.random() < 0.6) fire(e.x, e.y, aim(e.x, e.y), 70, { txt: pick(['帰れない', 'タイムカードは押した', 'まだいたの？']), col: 'purple', wave: 50 }); e.shootT = 1.8 / ZF(); }
       break;
     case 'yakuza':
       // 反社の人：止まって因縁をつけ、横にすっと寄ってくる
@@ -1198,14 +1291,16 @@ function killEnemy(e) {
   burst(e.x, e.y, e.type === 'meet' ? 26 : 10, ['#ffffff', '#ffe28a', '#ff9db8', '#bfe3ff']);
   coinBurst(e.x, e.y, e.type === 'meet' ? 8 : e.type === 'deal' ? 5 : 1);
   addText(e.x, e.y - 8, '+' + yen(pts), mul > 1 ? '#ffd84a' : '#fff', mul > 1 ? 13 : 11, 0.7);
-  if (['meet', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) || Math.random() < 0.12) addText(e.x, e.y + 14, pick(def.kills), e.type === 'deal' ? '#ffd84a' : '#8affc1', 11, 1.1);
+  if (e.type === 'deal' || SOLO.has(e.type) || Math.random() < 0.12) addText(e.x, e.y + 14, pick(def.kills), e.type === 'deal' ? '#ffd84a' : '#8affc1', 11, 1.1);
   sfx(e.type === 'meet' ? 150 : 420, e.type === 'meet' ? 0.35 : 0.08, 'square', 0.04, -200);
   if (e.type === 'meet') noise(0.3, 0.1);
   if (e.type === 'giin') { const b = 1800 * (0.9 + Math.random() * 0.2); g.score += b; coinBurst(e.x, e.y, 14); addText(e.x, e.y - 24, '裏金を回収 +' + yen(b), '#ffd84a', 12, 1.4); }
+  if (e.type === 'spy') { const b = 1500 * (0.9 + Math.random() * 0.2); g.score += b; coinBurst(e.x, e.y, 12); addText(e.x, e.y - 24, '情報料 +' + yen(b), '#ffd84a', 12, 1.4); }
+  if (e.type === 'virus') later(0.02, () => { if (!g.boss) for (const d of [-14, 14]) { spawnEnemy('vmini', clamp(e.x + d, 12, W - 12)); g.en[g.en.length - 1].y = e.y; } });
   if (e.type === 'yakuza') { coinBurst(e.x, e.y, 6); g.shake = Math.max(g.shake, 0.2); }
   const kc = e.type === "deal" ? 0.25 : e.type === "meet" ? 0.35 : 0.012;
   if (Math.random() < kc) { g.items.push({ type: "kohai", x: e.x, y: e.y }); return; }
-  const chance = e.type === 'meet' ? 1 : ['doc', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) ? 0.4 : e.type === 'claim' ? 0.18 : 0.09;
+  const chance = e.type === 'meet' ? 1 : ['doc', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) ? 0.4 : e.type === 'claim' || SOLO.has(e.type) ? 0.18 : 0.09;
   if (Math.random() < chance) {
     const r = Math.random();
     const type = Math.random() < 0.18 ? badType() : r < 0.25 ? 'weapon' : r < 0.45 ? 'coffee' : r < 0.6 ? 'onigiri' : r < 0.7 ? 'yukyu' : r < 0.8 ? 'energy' : r < 0.9 ? 'speed' : 'barrier';
@@ -1596,7 +1691,7 @@ function bossKilled(B) {
   B.dying = true;
   bulletsToCoins();
   coinBurst(B.x, B.y, def.mid ? 25 : 45);
-  g.eb.length = 0; g.en.forEach(e => { e.hp = 0; });
+  g.eb.length = 0; g.lz = []; g.en.forEach(e => { e.hp = 0; e.guard = 0; });
   g.shake = 1; g.flash = 0.8; g.slow = 1.3;
   for (let i = 0; i < 5; i++) later(i * 0.2, () => { burst(B.x + rnd(-34, 34), B.y + rnd(-34, 34), 30, ['#fff', '#ffd84a', '#ff7a9a', '#7ac8ff']); noise(0.3, 0.14); });
   if (def.mid) {
@@ -1823,7 +1918,11 @@ function drawPlay() {
     if (e.type === 'claim') { ctx.fillStyle = 'rgba(255,40,40,0.25)'; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4 + Math.sin(bgT * 20) * 2, 0, 7); ctx.fill(); }
     if (e.type === 'giin' && e.guard > 0) { ctx.strokeStyle = 'rgba(200,200,255,0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(160,160,255,0.18)'; ctx.fill(); }
     if (e.type === 'demo') { ctx.fillStyle = '#7a5a3a'; ctx.fillRect(e.x + 14, e.y - 30, 2, 22); ctx.fillStyle = '#f4f0e0'; ctx.fillRect(e.x + 4, e.y - 40, 22, 13); drawText('反対', e.x + 15, e.y - 33, 8, '#c0102a', 'center', true, false); }
+    if (e.type === 'ghost') ctx.globalAlpha = e.guard > 0 ? 0.22 : 0.9;
     blitPix(ENEMY_PIX[e.type], e.x + (e.type === "claim" || e.type === 'yakuza' ? rnd(-1, 1) : 0), e.y, e.type === "meet" ? 3 : FACE_EN[e.type] ? 1.5 : 2);
+    ctx.globalAlpha = 1;
+    if (e.fuse != null) drawText(Math.ceil(e.fuse), e.x, e.y - 24, 16 + (e.fuse % 1) * 6, '#ff5a5a');
+    if (e.tag > 0 && ENAME[e.type]) drawText(ENAME[e.type], clamp(e.x, 34, W - 34), e.y + 26, 10, '#ffe9a8');
     if (e.type === 'elder' && Math.floor(bgT * 2 + e.baseX) % 2) drawText('くどくど', e.x, e.y + 24, 8, '#bfe8bf');
   }
   const B = g.boss;
@@ -1891,6 +1990,10 @@ function drawPlay() {
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ff2d6a'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(P.x, P.y, 3.5, 0, 7); ctx.fill(); ctx.stroke();
 
+  for (const l of g.lz) {
+    if (l.t < 1) { ctx.fillStyle = 'rgba(255,40,60,' + (Math.floor(l.t * 14) % 2 ? 0.55 : 0.25) + ')'; ctx.fillRect(l.x - 1, l.y, 2, H); ctx.fillStyle = 'rgba(255,40,60,0.1)'; ctx.fillRect(l.x - 9, l.y, 18, H); drawText('監視中', clamp(l.x, 24, W - 24), l.y + 30, 10, '#ff8fa8'); }
+    else { const w = 9 * Math.min(1, (1.5 - l.t) * 6); ctx.fillStyle = 'rgba(255,50,70,0.55)'; ctx.fillRect(l.x - w - 3, l.y, w * 2 + 6, H); ctx.fillStyle = '#fff0f0'; ctx.fillRect(l.x - w * 0.5, l.y, w, H); }
+  }
   for (const b of g.eb) {
     if (b.txt) blit(wordSprite(b.txt, b.col), b.x, b.y);
     else blit(orbSprite(b.col, b.r), b.x, b.y);
