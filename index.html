@@ -193,7 +193,7 @@ function drawBolt(x, y, size) {
 const rankTier = r => r >= 9 ? 3 : r >= 6 ? 2 : r >= 3 ? 1 : 0;
 // 後輩：グレーのスーツに緑ネクタイ、ハンコを掲げる新人
 const KOHAI_PAL = { k: PK, h: '#5a3a22', s: '#f6d2a8', w: '#ffffff', t: '#1f9d55', S: '#8a90a0', P: '#5a6070', r: '#e5172f', l: '#3a2416' };
-const kohaiPix = mapSprite([
+const KOHAI_ROWS = [
   '.........rr.',
   '..kkkkk..rr.',
   '.khhhhhk.kk.',
@@ -210,7 +210,17 @@ const kohaiPix = mapSprite([
   '...kPkPk....',
   '...klklk....',
   '...kkkkk....',
-], KOHAI_PAL);
+];
+const kohaiPix = mapSprite(KOHAI_ROWS, KOHAI_PAL);
+// 後輩の職種。主人公の武器とは別の弾を、職種ごとに撃つ
+const JOBS = {
+  eigyo: { name: '営業', ch: '営', col: '#ff9a3c', sub: '行って戻る名刺', gap: 0.5 },
+  keiri: { name: '経理', ch: '経', col: '#ffd84a', sub: '爆発する経費', gap: 0.9 },
+  josys: { name: '情シス', ch: '情', col: '#6ae0ff', sub: '連鎖する電撃', gap: 0.35 },
+  soumu: { name: '総務', ch: '総', col: '#ff8fc0', sub: '敵の弾を消す消しゴム', gap: 0.5 },
+  houmu: { name: '法務', ch: '法', col: '#b48aff', sub: '追いかける内容証明', gap: 0.7 },
+};
+for (const k in JOBS) JOBS[k].pix = mapSprite(KOHAI_ROWS, { ...KOHAI_PAL, t: JOBS[k].col, r: JOBS[k].col });
 
 // ザコ敵
 const ENEMY_PIX = {
@@ -759,7 +769,7 @@ const BTN = {
 const inBtn = (b, x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2;
 
 function newGame() {
-  G = { day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, rank: 0, opts: 0, khp: [], kinv: [], kcur: [], kLost: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
+  G = { day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, rank: 0, opts: 0, khp: [], kinv: [], kcur: [], kjob: [], kft: [], kLost: 0, lives: 2, ext: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
   moneyProp(G);
   startDay();
 }
@@ -770,7 +780,7 @@ function startDay() {
     spawnT: 2, fireT: 0, laserOn: false, laserHitY: 0, boss: null, bossPhase: false, bossDead: 0, midDone: false, midResult: null,
     banner: { txt: D().name, sub: D().theme + '　' + D().m + '月1日 出社', t: 2.4 },
     events: G.day === 0 ? [{ at: 0.25, type: types[0] }] : [{ at: 0.25, type: types[0] }, { at: 0.75, type: types[1] }],
-    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], lz: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
+    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], lz: [], zaps: [], lifeOut: false, pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
   scene = 'play'; sceneT = 0;
@@ -790,10 +800,56 @@ function clockStr() {
 }
 
 // ===== 生成 =====
-function spawnEnemy(type, x) {
+// 飛んでくる敵の飛び方と、止まって撃つ敵の止まり方。1体ごと（編隊は全員同じ）に選ぶ
+const FLY = { mail: ['zig', 'stair', 'loop', 'uturn', 'swoop', 'spiral', 'dash'], chat: ['loop', 'zig', 'swoop', 'dash'], phone: ['stair', 'loop', 'uturn', 'swoop', 'spiral'], meet: ['zig', 'stair', 'spiral'], sns: ['spiral', 'zig', 'uturn', 'loop'], virus: ['spiral', 'zig', 'stair', 'swoop'], claim: ['dash', 'dash', 'zig'] };
+const HOLD = { doc: 1, deal: 1, fax: 1, hoken: 1, consul: 1, yakuza: 1, elder: 1, giin: 1, clock: 1, camera: 1 };
+const pickFly = t => FLY[t] && Math.random() < 0.72 ? pick(FLY[t].filter(m => m !== 'dash' || LV() >= 0.3)) : '';
+function setMove(e, o) {
+  e.s = o.s || (Math.random() < 0.5 ? -1 : 1);
+  e.fly = o.fly ?? pickFly(e.type);
+  if (e.fly) {
+    e.h = Math.PI / 2; e.rot = 0;
+    if (e.fly === 'swoop') { e.x = e.s > 0 ? -24 : W + 24; e.y = o.y ?? rnd(60, 130); e.h = e.s > 0 ? 0.15 : Math.PI - 0.15; }
+    if (e.fly === 'spiral') e.x = clamp(e.x, 60, W - 60);
+  } else if (HOLD[e.type]) {
+    e.hold = e.type === 'camera' ? '' : pick(['', 'strafe', 'hop', 'hop', 'eight', 'lunge']);
+    if (Math.random() < 0.35) { e.slide = 0.9; e.x = e.s > 0 ? -24 : W + 24; e.y = e.stopY; e.shootT = 1.3; }
+  }
+}
+function flyMove(e, dt) {
+  const P = G.player, v = e.vy, go = sp => { e.x += Math.cos(e.h) * sp * dt; e.y += Math.sin(e.h) * sp * dt; };
+  const wall = () => { if (e.x < 18) e.s = 1; if (e.x > W - 18) e.s = -1; };
+  switch (e.fly) {
+    case 'zig': if (e.t % 0.8 < dt) e.s = -e.s; wall(); e.x += e.s * 150 * dt; e.y += v * dt; break;
+    case 'stair': wall(); if (e.t % 1.3 < 0.6) e.y += v * 2 * dt; else e.x += e.s * 170 * dt; break;
+    case 'spiral': e.x += Math.cos(e.t * 4) * e.s * 170 * dt; e.y += (v * 0.8 + Math.sin(e.t * 4) * 150) * dt; break;
+    case 'loop': if ((e.rot > 0 || e.y > e.stopY * 0.9) && e.rot < 6.283) { const w = 4.6 * dt; e.rot += w; e.h += e.s * w; go(200); } else { e.h = Math.PI / 2; go(v * 1.2); } break;
+    case 'uturn': if ((e.rot > 0 || e.y > Math.min(300, P.y - 150)) && e.rot < Math.PI) { const w = 3.2 * dt; e.rot += w; e.us ??= e.x > W / 2 ? 1 : -1; e.h += e.us * w; go(170); } else go(Math.max(130, v * 1.3)); break;
+    case 'swoop': e.h += e.s * 0.75 * dt * (Math.abs(Math.cos(e.h)) > 0.2 || e.t < 1 ? 1 : 0); go(Math.max(140, v * 1.3)); break;
+    case 'dash': // 止まって「！」を出してから、主人公のいた場所へ突進
+      if (e.dashT == null) { e.y += v * 1.4 * dt; if (e.y >= e.stopY) e.dashT = 0.8; }
+      else if (e.dashT > 0) { e.dashT -= dt; e.x += rnd(-60, 60) * dt; if (e.dashT <= 0) { e.h = Math.max(0.35, Math.min(Math.PI - 0.35, aim(e.x, e.y))); sfx(300, 0.15, 'sawtooth', 0.03, 300); } }
+      else go(310 * DF().bullet);
+      break;
+  }
+}
+function holdMove(e, dt, y0) {
+  if (e.slide > 0) { e.slide -= dt; e.x += (e.baseX - e.x) * Math.min(1, dt * 5); return; }
+  if (e.y !== y0) { if (y0 >= e.stopY) e.x += e.s * 70 * dt; return; }   // 帰るときは斜めに
+  if (!e.hold) return;
+  e.ht = (e.ht || 0) + dt; e.hy ??= e.stopY; e.hx ??= e.x;
+  let tx = e.hx, ty = e.hy, k = 5;
+  if (e.hold === 'strafe') { if (e.hx < 30) e.s = 1; if (e.hx > W - 30) e.s = -1; e.hx += e.s * 75 * dt; tx = e.hx; }
+  else if (e.hold === 'hop') { if (e.ht > 1.5) { e.ht = 0; e.hx = clamp(e.x + pick([-1, 1]) * rnd(70, 150), 30, W - 30); e.hy = rnd(80, 230); } k = 7; }
+  else if (e.hold === 'eight') { tx = clamp(e.hx + Math.sin(e.ht * 1.8) * 70, 24, W - 24); ty += Math.sin(e.ht * 3.6) * 26; }
+  else if (e.hold === 'lunge') { const q = e.ht % 2.8; if (q > 1.6) ty = Math.max(e.hy, Math.min(e.hy + 130, G.player.y - 150)); }
+  e.x += (tx - e.x) * Math.min(1, dt * k); e.y += (ty - e.y) * Math.min(1, dt * k); e.stopY = e.y;
+}
+function spawnEnemy(type, x, o = {}) {
   const d = ETYPE[type], mul = 1 + LV() * 0.07;
   x = x ?? rnd(26, W - 26);
   G.en.push({ type, x, y: -26, baseX: x, hp: Math.ceil(d.hp * (1 + LV() * 0.25)), r: d.r, t: 0, vx: 0, vy: d.speed * mul, shootT: rnd(0.6, 1.4), stopY: rnd(90, 210), flash: 0 });
+  setMove(G.en[G.en.length - 1], o);
   if (!G.seen) G.seen = {};
   if (!G.seen[type]) { G.seen[type] = 1; G.en[G.en.length - 1].tag = 3; }
 }
@@ -892,7 +948,7 @@ function moneyProp(o) {
 }
 function retryMonth(keepMoney) {
   if (!keepMoney) G.score = Math.floor(G.score / 2);
-  G.rewardAd = null; G.opts = 0; G.khp = []; G.kinv = []; G.kcur = []; G.weapon = 'hanko'; G.speedLv = 0; G.barrier = 0; G.mental = G.maxMental; G.power = 1; G.bombs = DF().bombs; startDay();
+  G.rewardAd = null; G.opts = 0; G.khp = []; G.kinv = []; G.kcur = []; G.kjob = []; G.kft = []; G.weapon = 'hanko'; G.speedLv = 0; G.barrier = 0; G.lives = 2; G.mental = G.maxMental; G.power = 1; G.bombs = DF().bombs; startDay();
 }
 function finishGame() { if (G.score > hiOf(diff)) { LS.set(DF().hiKey, G.score); G.newHi = true; } }
 
@@ -959,6 +1015,7 @@ function update(rdt) {
   {
     const fo = isFocus();
     for (let i = 0; i < g.opts; i++) {
+      if (!g.kjob[i]) { const j = g.kjob[i] = pick(Object.keys(JOBS).filter(k => !g.kjob.includes(k))); later(0.5, () => addText(W / 2, P.y - 70 - i * 16, JOBS[j].name + 'の後輩：' + JOBS[j].sub, JOBS[j].col, 13, 2)); }
       const tg = fo ? { x: P.x + KOHAI_FORM[i][0], y: P.y + KOHAI_FORM[i][1] } : optTrail(i);
       const c = g.kcur[i] || (g.kcur[i] = { x: tg.x, y: tg.y }), k = Math.min(1, dt * 14);
       c.x += (tg.x - c.x) * k; c.y += (tg.y - c.y) * k;
@@ -978,9 +1035,17 @@ function update(rdt) {
     g.spawnT -= dt;
     if (g.spawnT <= 0) {
       const t = pick(d.types);
-      if (t === 'mail' && Math.random() < 0.5) { const x0 = rnd(40, W - 40); for (let i = 0; i < 5; i++) later(i * 0.14, () => { if (!g.boss) spawnEnemy('mail', clamp(x0 + rnd(-10, 10), 20, W - 20)); }); }
-      else if (t === 'demo') { const x0 = rnd(50, W - 170); for (let i = 0; i < 4; i++) spawnEnemy('demo', x0 + i * 40); addText(W / 2, 110, 'デモ行進がやってきた', '#ffd0a0', 12, 1.4); }
-      else if (!SOLO.has(t) && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) later(i * 0.22, () => { if (!g.boss) spawnEnemy(t, clamp(x0 + dir * i * 34, 20, W - 20)); }); }
+      const squad = { fly: pickFly(t), s: Math.random() < 0.5 ? -1 : 1, y: rnd(60, 130) };
+      const send = (sec, ty, x, o) => later(sec, () => { if (!g.boss) spawnEnemy(ty, clamp(x, 20, W - 20), o); });
+      if (t === 'mail' && Math.random() < 0.55) {
+        const x0 = rnd(50, W - 50), f = pick(['snake', 'snake', 'vee', 'pincer', 'wall']);
+        if (f === 'snake') for (let i = 0; i < 6; i++) send(i * 0.15, 'mail', x0, squad);
+        if (f === 'vee') { const c = rnd(90, W - 90); for (let i = -2; i <= 2; i++) send(Math.abs(i) * 0.16, 'mail', c + i * 32, { fly: '' }); }
+        if (f === 'pincer') for (let i = 0; i < 6; i++) send(Math.floor(i / 2) * 0.22, 'mail', x0, { fly: 'swoop', s: i % 2 ? 1 : -1, y: squad.y });
+        if (f === 'wall') { const gap = Math.floor(rnd(0, 7)); for (let i = 0; i < 7; i++) if (i !== gap) send(0, 'mail', 30 + i * 50, { fly: '' }); }
+      }
+      else if (t === 'demo') { const x0 = rnd(50, W - 170), v = pick([0, 1, 2]); for (let i = 0; i < 4; i++) { spawnEnemy('demo', x0 + i * 40); g.en[g.en.length - 1].y -= v === 1 ? i * 14 : v === 2 ? Math.abs(i - 1.5) * 18 : 0; } addText(W / 2, 110, 'デモ行進がやってきた', '#ffd0a0', 12, 1.4); }
+      else if (!SOLO.has(t) && Math.random() < 0.3) { const x0 = rnd(50, W - 50), dir = Math.random() < 0.5 ? -1 : 1; for (let i = 0; i < 3; i++) send(i * 0.22, t, x0 + dir * i * 34, squad); }
       else spawnEnemy(t);
       g.spawnT = d.rate * (DF().sp0 + (DF().sp1 - DF().sp0) * LV() / 4) * rnd(0.6, 1.3);
     }
@@ -1009,10 +1074,9 @@ function update(rdt) {
     }
   }
   if (!noShoot && g.opts > 0) {
-    g.optFireT -= dt;
-    if (g.optFireT <= 0) {
-      for (let i = 0; i < g.opts; i++) { const o = optPos(i); shoot(g.weapon, 0, o.x, o.y - 12); }
-      g.optFireT = g.energyT > 0 ? 0.07 : 0.1;
+    for (let i = 0; i < g.opts; i++) {
+      g.kft[i] = (g.kft[i] || 0) - dt;
+      if (g.kft[i] <= 0) { const o = optPos(i), j = g.kjob[i]; g.kft[i] = kohaiShoot(j, o.x, o.y - 12, bossHittable ? B : null) ? JOBS[j].gap * (g.energyT > 0 ? 0.7 : 1) : 0.1; }
     }
   }
   if (g.laserOn) {
@@ -1034,7 +1098,10 @@ function update(rdt) {
 
   for (const b of g.pb) {
     b.t = (b.t || 0) + dt;
-    if (b.kind === 'fusen' && b.t > 0.08) {
+    if (b.kind === 'meishi') { const was = b.vy; b.vy += 1150 * dt; b.vx *= 1 - dt; if (was < 0 && b.vy >= 0) b.hits = []; if (b.t > 1.5) b.t = 9; }
+    if (b.kind === 'keshi') for (const q of g.eb) if (!q.dead && b.er > 0 && (q.x - b.x) ** 2 + (q.y - b.y) ** 2 < 15 * 15) { q.dead = true; g.fx.push({ x: q.x, y: q.y, vx: rnd(-40, 40), vy: rnd(-20, 40), life: 0.35, col: '#ffd0e4', sz: 3 }); if (--b.er <= 0) b.t = 9; }
+    if (b.boom && b.t > 0.75) b.t = 9;
+    if ((b.kind === 'fusen' || b.kind === 'naiyo') && b.t > 0.08) {
       let tg = null, best = 1e9;
       for (const e of g.en) { const d2 = (e.x - b.x) ** 2 + (e.y - b.y) ** 2; if (d2 < best && e.y > -10) { best = d2; tg = e; } }
       if (bossHittable && (B.x - b.x) ** 2 + (B.y - b.y) ** 2 < best) tg = B;
@@ -1046,6 +1113,7 @@ function update(rdt) {
     }
     b.x += b.vx * dt; b.y += b.vy * dt;
   }
+  const booms = g.pb.filter(b => b.boom);
   g.pb = g.pb.filter(b => {
     if (b.y < -20 || b.y > H + 20 || b.x < -20 || b.x > W + 20 || b.t > 3) return false;
     for (const e of g.en) {
@@ -1063,6 +1131,9 @@ function update(rdt) {
     return true;
   });
 
+  for (const b of booms) if (b.y > 0 && !g.pb.includes(b)) keihiBoom(b, bossHittable ? B : null);
+  for (const z of g.zaps) z.t -= rdt;
+  g.zaps = g.zaps.filter(z => z.t > 0);
   for (const o of g.objs) { o.y += o.vy * dt; o.flash = Math.max(0, o.flash - dt); if (o.broken) o.smoke += dt; }
   g.objs = g.objs.filter(o => o.y < H + 50);
   for (const e of g.en) updateEnemy(e, dt);
@@ -1138,6 +1209,8 @@ function update(rdt) {
   g.hudPop = Math.max(0, (g.hudPop || 0) - rdt);
   checkPromo();
   checkLook(rdt);
+  if (g.lifeT > 0) g.lifeT -= rdt;
+  if (g.score >= extAt(g.ext)) { const v = extAt(g.ext++) / 1e4; oneUp((v >= 100 ? v / 100 + '億' : v * 100 + '万') + '円突破'); }
   if (g.promo) { g.promo.t += rdt; if (g.promo.t > 2.6) g.promo = null; }
   if (g.player.nameT > 0) g.player.nameT -= rdt;
   // ピンチ：残りメンタル1で心臓の音
@@ -1171,14 +1244,16 @@ function updateEnemy(e, dt) {
   if (e.shootT <= 0 && canShoot && ALT[e.type] && LV() >= (e.type === 'chat' ? 0.7 : 0.3) && (!STOPPER.has(e.type) || (e.y >= e.stopY - 1 && e.t < 5.5)) && Math.random() < 0.45) e.shootT = ALT[e.type](e) / ZF();
   // 止まって撃つ敵の共通の動き
   const hold = sec => { if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > sec) e.y += e.vy * 1.6 * dt; else return canShoot && e.shootT <= 0; return false; };
+  if (e.fly) flyMove(e, dt);
+  const y0 = e.y;
   switch (e.type) {
-    case 'mail': e.y += e.vy * dt; break;
+    case 'mail': if (!e.fly) e.y += e.vy * dt; break;
     case 'chat':
-      e.vx = clamp(e.vx + Math.sign(P.x - e.x) * 160 * dt, -110, 110); e.x += e.vx * dt; e.y += e.vy * dt;
+      if (!e.fly) { e.vx = clamp(e.vx + Math.sign(P.x - e.x) * 160 * dt, -110, 110); e.x += e.vx * dt; e.y += e.vy * dt; }
       if (canShoot && e.shootT <= 0 && LV() >= 0.7) { fire(e.x, e.y, aim(e.x, e.y), 150, { col: 'blue', r: 3.5 }); e.shootT = 1.8 / ZF(); }
       break;
     case 'phone':
-      e.y += e.vy * dt; e.x = e.baseX + Math.sin(e.t * 2.6) * 50;
+      if (!e.fly) { e.y += e.vy * dt; e.x = e.baseX + Math.sin(e.t * 2.6) * 50; }
       if (canShoot && e.shootT <= 0) { fan(e.x, e.y, aim(e.x, e.y), zn(3), 0.35, 140, { col: 'yellow' }); if (Math.random() < 0.3 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 110, { txt: 'プルル', col: 'yellow' }); e.shootT = 1.3 / ZF(); }
       break;
     case 'doc':
@@ -1186,12 +1261,12 @@ function updateEnemy(e, dt) {
       if (e.y >= e.stopY - 1 && e.t <= 6.5 && e.shootT <= 0) { fan(e.x, e.y, aim(e.x, e.y), Math.max(2, zn(5 + LV())), 0.9, 130, { col: 'purple' }); if (Math.random() < ZF()) fire(e.x, e.y, aim(e.x, e.y), 100, { txt: '差戻し', col: 'purple' }); e.shootT = 1.4 / ZF(); }
       break;
     case 'meet':
-      e.y += e.vy * dt; e.x += Math.sin(e.t) * 25 * dt;
+      if (!e.fly) { e.y += e.vy * dt; e.x += Math.sin(e.t) * 25 * dt; }
       if (canShoot && e.shootT <= 0) { ring(e.x, e.y, Math.max(4, zn(14 + LV() * 3)), e.t, 110, { col: 'green', r: 4.5 }); if (Math.random() < 0.5 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 90, { txt: '定例会議', col: 'green' }); e.shootT = 1.7 / ZF(); }
       break;
     case 'deal':
       // 商談：止まって値下げ要求を撒き、しばらくすると帰る
-      if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 5.5) { e.y -= e.vy * 1.2 * dt; }
+      if (e.t > 5.5) e.y -= e.vy * 1.2 * dt; else if (e.y < e.stopY) e.y += e.vy * dt;
       e.x += Math.sin(e.t * 1.5) * 30 * dt;
       if (e.y >= e.stopY - 1 && e.t <= 5.5 && e.shootT <= 0) { ring(e.x, e.y, Math.max(3, zn(10 + LV() * 2)), e.t, 95, { col: 'yellow', r: 4 }); if (Math.random() < 0.4 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 105, { txt: pick(['値下げ', '相見積もり', '持ち帰ります']), col: 'yellow' }); e.shootT = 1.6 / ZF(); }
       break;
@@ -1203,7 +1278,7 @@ function updateEnemy(e, dt) {
       else { e.fuse = (e.fuse ?? 3) - dt; if (e.fuse <= 0) { const n = Math.max(6, zn(20)); ring(e.x, e.y, n, 0, 120, { col: 'red' }); ring(e.x, e.y, n, 0.15, 80, { col: 'yellow' }); addText(e.x, e.y, '締切です！', '#ff5a5a', 15, 1.4); burst(e.x, e.y, 24, ['#ff5a5a', '#ffe14a']); noise(0.3, 0.12); G.shake = Math.max(G.shake, 0.25); e.y = H + 99; } }
       break;
     case 'sns': // 拡散：途中ではじけて広がる弾
-      e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 1.7) * 70, 18, W - 18);
+      if (!e.fly) { e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 1.7) * 70, 18, W - 18); }
       if (canShoot && e.shootT <= 0) { fire(e.x, e.y, aim(e.x, e.y), 115, { txt: pick(['拡散希望', '晒します', '特定しました']), col: 'red', split: Math.max(4, zn(9)) }); e.shootT = 1.9 / ZF(); }
       break;
     case 'hoken': // どこまでも追ってくるご提案
@@ -1212,11 +1287,13 @@ function updateEnemy(e, dt) {
       break;
     case 'spy': // 画面を横切って逃げる。倒すと大金
       if (!e.dir) { e.dir = Math.random() < 0.5 ? -1 : 1; e.x = e.dir > 0 ? -20 : W + 20; e.y = rnd(95, 220); }
-      e.x += e.dir * e.vy * dt; e.y += Math.sin(e.t * 5) * 30 * dt;
+      if (e.turnX == null) e.turnX = Math.random() < 0.5 ? rnd(120, W - 120) : -1;
+      if (e.turnX > 0 && (e.x - e.turnX) * e.dir > 0) { e.turnX = -1; e.dir = -e.dir; e.y += 1; addText(e.x, e.y - 20, 'しまった', '#ffffff', 10, 0.7); }
+      e.x += e.dir * e.vy * dt; e.y += Math.sin(e.t * 5) * 90 * dt;
       if (e.x > 10 && e.x < W - 10 && e.shootT <= 0) { for (const w of [80, -80]) fire(e.x, e.y, Math.PI / 2, 110, { col: 'green', r: 3.5, wave: w }); e.shootT = 0.7 / ZF(); }
       break;
     case 'virus': // 壁で跳ね返る弾。倒すと2つに分かれる
-      e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 2.2) * 40, 18, W - 18);
+      if (!e.fly) { e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 2.2) * 40, 18, W - 18); }
       if (canShoot && e.shootT <= 0) { ring(e.x, e.y, Math.max(3, zn(8)), e.t, 130, { col: 'purple', bounce: 2 }); e.shootT = 1.8 / ZF(); }
       break;
     case 'vmini': e.y += e.vy * dt; e.x = clamp(e.x + Math.sin(e.t * 6 + e.baseX) * 90 * dt, 12, W - 12); break;
@@ -1229,7 +1306,7 @@ function updateEnemy(e, dt) {
       break;
     case 'ghost': // 消えているあいだは弾が効かない
       e.y += e.vy * dt; e.x = clamp(e.baseX + Math.sin(e.t * 0.9) * 80, 18, W - 18);
-      if (e.t % 3.4 > 2.2) { if (!(e.guard > 0)) e.gHp = e.hp; e.guard = 1; e.hp = Math.max(e.hp, e.gHp); } else e.guard = 0;
+      if (e.t % 3.4 > 2.2) { if (!(e.guard > 0)) e.gHp = e.hp; e.guard = 1; e.hp = Math.max(e.hp, e.gHp); if (e.t % 3.4 > 2.8 && !e.moved) { e.moved = 1; e.baseX = rnd(60, W - 60); } } else { e.guard = 0; e.moved = 0; }
       if (canShoot && e.shootT <= 0) { fan(e.x, e.y, aim(e.x, e.y), Math.max(2, zn(5)), 1.2, 85, { col: 'green', r: 5, wave: 90 }); if (Math.random() < 0.6) fire(e.x, e.y, aim(e.x, e.y), 70, { txt: pick(['帰れない', 'タイムカードは押した', 'まだいたの？']), col: 'purple', wave: 50 }); e.shootT = 1.8 / ZF(); }
       break;
     case 'yakuza':
@@ -1264,7 +1341,7 @@ function updateEnemy(e, dt) {
       break;
     case 'giin':
       // 議員先生：止まって答弁をまき散らす。ときどき「ノーコメント」で弾が効かない
-      if (e.y < e.stopY) e.y += e.vy * dt; else if (e.t > 9) e.y -= e.vy * dt;
+      if (e.t > 9) e.y -= e.vy * dt; else if (e.y < e.stopY) e.y += e.vy * dt;
       e.x += Math.sin(e.t * 1.2) * 20 * dt;
       e.guard = Math.max(0, (e.guard || 0) - dt);
       if (e.guard > 0) e.hp = Math.max(e.hp, e.gHp); else if (e.y >= e.stopY - 1 && Math.random() < dt * 0.25) { e.guard = 1.3; e.gHp = e.hp; addText(e.x, e.y - 26, 'ノーコメント', '#c9c9ff', 11, 1.2); }
@@ -1276,10 +1353,11 @@ function updateEnemy(e, dt) {
       break;
     case 'claim':
       // クレーマー：まっすぐ追いかけてきて怒鳴る
-      { const a = Math.atan2(P.y - e.y, P.x - e.x), sp = e.vy * (e.y < P.y - 120 ? 1 : 0.4); e.x += Math.cos(a) * sp * dt * 0.8; e.y += Math.max(30, Math.sin(a) * sp) * dt; }
+      if (!e.fly) { const a = Math.atan2(P.y - e.y, P.x - e.x), sp = e.vy * (e.y < P.y - 120 ? 1 : 0.4); e.x += Math.cos(a) * sp * dt * 0.8; e.y += Math.max(30, Math.sin(a) * sp) * dt; }
       if (canShoot && e.shootT <= 0) { fan(e.x, e.y, aim(e.x, e.y), zn(3), 0.2, 165, { col: 'red', r: 3.5 }); if (Math.random() < 0.5 * ZF()) fire(e.x, e.y, aim(e.x, e.y), 120, { txt: pick(['責任者を出せ', '返金', '誠意']), col: 'red' }); e.shootT = 1.1 / ZF(); }
       break;
   }
+  if (HOLD[e.type] && e.y < H) holdMove(e, dt, y0);
 }
 
 function killEnemy(e) {
@@ -1303,13 +1381,13 @@ function killEnemy(e) {
   const chance = e.type === 'meet' ? 1 : ['doc', 'deal', 'yakuza', 'elder', 'giin'].includes(e.type) ? 0.4 : e.type === 'claim' || SOLO.has(e.type) ? 0.18 : 0.09;
   if (Math.random() < chance) {
     const r = Math.random();
-    const type = Math.random() < 0.18 ? badType() : r < 0.25 ? 'weapon' : r < 0.45 ? 'coffee' : r < 0.6 ? 'onigiri' : r < 0.7 ? 'yukyu' : r < 0.8 ? 'energy' : r < 0.9 ? 'speed' : 'barrier';
+    const type = Math.random() < 0.01 && lifeDrop() ? 'life' : Math.random() < 0.18 ? badType() : r < 0.25 ? 'weapon' : r < 0.45 ? 'coffee' : r < 0.6 ? 'onigiri' : r < 0.7 ? 'yukyu' : r < 0.8 ? 'energy' : r < 0.9 ? 'speed' : 'barrier';
     const it = { type, x: e.x, y: e.y };
     if (type === 'weapon') it.w = pick(Object.keys(WEAPONS).filter(k => k !== g.weapon));
     g.items.push(it);
   }
 }
-const ITEM = { coffee: '☕', onigiri: '🍙', yukyu: '🏝️', energy: '⚡', speed: '👟', barrier: '🎧', overwork: '📋', nomikai: '🍺', karai: '🌶️', mystery: '🎁' };
+const ITEM = { coffee: '☕', onigiri: '🍙', yukyu: '🏝️', energy: '⚡', speed: '👟', barrier: '🎧', overwork: '📋', nomikai: '🍺', karai: '🌶️', mystery: '🎁', life: '👔' };
 // 罠アイテム：赤く光り、吸い寄せられない。取るとダメージ（謎の差し入れは見た目が普通で半々）
 const BAD = { overwork: '残業命令', nomikai: '強制飲み会', karai: '激辛弁当' };
 const isBad = t => t in BAD;
@@ -1327,6 +1405,7 @@ function getItem(it) {
     if (it.w === g.weapon) { if (g.power < 4) { g.power++; addText(P.x, P.y - 34, wd.name + 'がLv' + g.power + 'に！', wd.col, 13, 1.3); } else { g.score += 1500; addText(P.x, P.y - 34, wd.name + '（最大）+' + yen(1500), wd.col, 12, 1.2); } }
     else { g.weapon = it.w; addText(P.x, P.y - 34, '武器チェンジ：' + wd.name + '（' + wd.sub + '）', wd.col, 13, 1.5); g.weaponFlash = 0.8; }
   }
+  if (it.type === 'life') oneUp('替えのスーツを手に入れた');
   if (it.type === 'speed') { if (g.speedLv < 3) { g.speedLv++; addText(P.x, P.y - 34, 'スニーカー出社！速さLv' + g.speedLv, '#7ac8ff', 13, 1.3); } else { g.score += 1500; addText(P.x, P.y - 34, 'もう走れない +' + yen(1500), '#7ac8ff', 12, 1.2); } }
   if (it.type === 'barrier') { g.barrier = 3; addText(P.x, P.y - 34, 'ノイキャン装着！（3発まで防ぐ）', '#c9b6ff', 13, 1.4); sfx(500, 0.3, 'sine', 0.05, 400); }
   if (it.type === 'coffee') { if (g.power < 4) { g.power++; addText(P.x, P.y - 34, 'コーヒー！' + WEAPONS[g.weapon].name + '強化', '#ffe28a', 12, 1.2); } else { g.score += 1000; addText(P.x, P.y - 34, 'コーヒー（もう飲めない）+' + yen(1000), '#ffe28a', 12, 1.2); } }
@@ -1334,6 +1413,35 @@ function getItem(it) {
   if (it.type === 'yukyu') { g.bombs = Math.min(6, g.bombs + 1); addText(P.x, P.y - 34, '有給+1（使えるとは言ってない）', '#8fd8ff', 12, 1.4); }
   if (it.type === 'energy') { g.energyT = 7; g.wasEnergy = true; addText(P.x, P.y - 34, 'エナドリ！覚醒モード', '#ff9df0', 13, 1.2); }
   if (it.type === "kohai") { if (g.opts < 3) { g.opts++; g.khp[g.opts - 1] = KOHAI_HP; g.kinv[g.opts - 1] = 1; g.kcur[g.opts - 1] = { x: it.x, y: it.y }; addText(P.x, P.y - 34, it.back ? pick(['出戻りです。またよろしくお願いします', 'やっぱり戻ってきました…', '前の会社、ブラックでした']) : "後輩が配属された！（" + g.opts + "人目）", "#9dffb0", 13, 1.6); if (it.back) { g.score += 3000; coinBurst(P.x, P.y, 6); } } else { g.score += 2000; addText(P.x, P.y - 34, "後輩はもう満員 +" + yen(2000), "#9dffb0", 12, 1.2); } }
+}
+// 後輩の攻撃。主人公の武器レベルが上がると少し強くなる
+function kohaiShoot(j, x, y, B) {
+  const g = G, m = 1 + 0.12 * ((g.energyT > 0 ? 4 : g.power) - 1);
+  if (j === 'eigyo') { for (const d of [-1, 1]) g.pb.push({ x, y, vx: d * 45, vy: -900, dmg: 3 * m, kind: 'meishi', pierce: true, hits: [], big: 9, t: 0 }); }
+  else if (j === 'keiri') g.pb.push({ x, y, vx: 0, vy: -380, dmg: 2, boom: 9 * m, kind: 'keihi', big: 8, t: 0 });
+  else if (j === 'soumu') g.pb.push({ x, y, vx: 0, vy: -340, dmg: 4 * m, kind: 'keshi', pierce: true, hits: [], big: 10, er: 5, t: 0 });
+  else if (j === 'houmu') g.pb.push({ x, y, vx: (Math.random() < 0.5 ? -1 : 1) * 150, vy: -260, dmg: 8 * m, kind: 'naiyo', big: 9, t: 0 });
+  else {
+    // 電撃：近い敵に落ちて、そばの敵へ最大3回飛び移る
+    const pts = [{ x, y }], hit = []; let c = { x, y }, lim = 390;
+    for (let k = 0; k < 4; k++) {
+      let tg = null, best = lim * lim;
+      for (const e of B ? [...g.en, B] : g.en) { const d2 = (e.x - c.x) ** 2 + (e.y - c.y) ** 2; if (d2 < best && e.y > 0 && !hit.includes(e)) { best = d2; tg = e; } }
+      if (!tg) break;
+      tg.hp -= (k ? 2 : 3.5) * m; tg.flash = 0.06; hit.push(tg); pts.push({ x: tg.x, y: tg.y }); c = tg; lim = 100;
+    }
+    if (!hit.length) return false;
+    g.zaps.push({ pts, t: 0.14 });
+  }
+  return true;
+}
+function keihiBoom(b, B) {
+  const g = G, R = 52;
+  for (const e of g.en) if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 < (R + e.r) ** 2) { e.hp -= b.boom; e.flash = 0.08; }
+  for (const o of g.objs) if (!o.broken && (o.x - b.x) ** 2 + (o.y - b.y) ** 2 < (R + o.r) ** 2) hitObj(o, b.boom);
+  if (B && (B.x - b.x) ** 2 + (B.y - b.y) ** 2 < (R + 20) ** 2) { B.hp -= b.boom; B.flash = 0.06; }
+  g.zaps.push({ ring: R, x: b.x, y: b.y, t: 0.22 });
+  burst(b.x, b.y, 8, ['#ffd84a', '#fff2b0', '#ff9a3c']); noise(0.08, 0.03);
 }
 // 武器ごとの撃ち方。lv=0は後輩（1発だけ）。次に撃つまでの秒数を返す
 function shoot(w, lv, x, y) {
@@ -1399,7 +1507,7 @@ function breakObj(o) {
   if (o.type === 'box') {
     g.score += 300; coinBurst(o.x, o.y, 2);
     const r = Math.random();
-    drop(r < 0.2 ? badType() : r < 0.28 ? 'kohai' : r < 0.45 ? 'weapon' : r < 0.5 ? 'speed' : r < 0.65 ? 'barrier' : r < 0.8 ? 'onigiri' : 'yukyu');
+    drop(r < 0.2 ? badType() : r < 0.28 ? 'kohai' : r < 0.45 ? 'weapon' : r < 0.5 ? 'speed' : r < 0.65 ? 'barrier' : r < 0.8 ? 'onigiri' : r < 0.98 || !lifeDrop() ? 'yukyu' : 'life');
     addText(o.x, o.y - 14, '段ボールの中身は…', '#efe0b0', 11, 1);
   } else if (o.type === 'vending') {
     g.score += 800; coinBurst(o.x, o.y, 6);
@@ -1425,6 +1533,27 @@ function badItem(it) {
   if (it.type === 'karai') { for (let i = 0; i < 12; i++) g.fx.push({ x: P.x, y: P.y - 10, vx: rnd(-60, 60), vy: rnd(-200, -80), life: 0.6, col: pick(['#ff3030', '#ffb300']), sz: 4 }); }
   playerHit((it.mystery ? '謎の差し入れ…ハズレ！ ' : '') + msgs[it.type]);
 }
+// 残機：メンタルが尽きても、残っていればその場で復帰する
+function revive() {
+  const g = G, P = g.player;
+  g.lives--; g.mental = g.maxMental; g.bombs = Math.max(g.bombs, 2); P.inv = 4; g.slow = 0.9; g.flash = 0.6; g.shake = 0.6;
+  g.eb = []; g.lz = [];
+  for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; g.fx.push({ x: P.x, y: P.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, life: 0.8, col: i % 2 ? '#7ac8ff' : '#ffffff', sz: 4 }); }
+  g.banner = { txt: pick(['替えのスーツで復帰！', 'まだ帰れない！', '休職から復帰！']), sub: '残り ' + g.lives + '機　メンタル全回復', t: 2 };
+  bgmJingle('promo');
+}
+function oneUp(why) {
+  const g = G, P = g.player;
+  if (g.lives >= 9) { g.score += 20000; return; }
+  g.lives++; g.lifeT = 2; g.flash = Math.max(g.flash, 0.3);
+  addText(W / 2, 200, '1UP！', '#7dffb0', 30, 2); addText(W / 2, 228, why + '　残り' + g.lives + '機', '#ffffff', 13, 2);
+  burst(P.x, P.y, 26, ['#7dffb0', '#ffffff', '#ffd84a']);
+  [660, 880, 1100, 1320, 1760].forEach((f, i) => later(i * 0.08, () => sfx(f, 0.12, 'square', 0.05)));
+}
+// 稼ぎで1UP：2000万円、5000万円、1億円、そのあとは1億円ごと（数字は表示の1/100）
+// 偶然落ちる1UPは1か月に1個まで
+const lifeDrop = () => !G.lifeOut && (G.lifeOut = true);
+const extAt = n => [200000, 500000][n] || (n - 1) * 1000000;
 function playerHit(msg) {
   const g = G, P = g.player;
   if (g.mental === 1 && g.opts > 0 && !g.covered) { kohaiCover(); return; }
@@ -1436,7 +1565,8 @@ function playerHit(msg) {
   noise(0.4, 0.15); sfx(300, 0.4, 'sawtooth', 0.07, -250);
   if (g.power > 1) g.power--;
   if (g.opts > 0) { const i = g.opts - 1; later(0.25, () => { if (G === g && g.opts > i) { g.kinv[i] = 0; kohaiHit(i, '先輩のミスで連帯責任…'); } }); }
-  if (g.mental <= 0) { scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); offerReward(); }
+  if (g.mental <= 0 && g.lives > 1) { revive(); return; }
+  if (g.mental <= 0) { g.lives = 0; scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); offerReward(); }
 }
 
 // 後輩が弾を受ける
@@ -1452,7 +1582,7 @@ function kohaiHit(i, msg) {
 // 後輩が辞める（退職届を置いて、画面の外へ飛んでいく）
 function kohaiQuit(i, quote) {
   const g = G, o = { ...optPos(i) };
-  g.opts--; g.khp.splice(i, 1); g.kinv.splice(i, 1); g.kcur.splice(i, 1); g.kLost++;
+  g.opts--; g.khp.splice(i, 1); g.kinv.splice(i, 1); g.kcur.splice(i, 1); g.kjob.splice(i, 1); g.kft.splice(i, 1); g.kLost++;
   g.quitters = g.quitters || [];
   g.quitters.push({ x: o.x, y: o.y, vx: (o.x < W / 2 ? -1 : 1) * rnd(60, 120), vy: -260, rot: 0, t: 0, ox: o.x, oy: o.y });
   g.fx.push({ x: o.x, y: o.y, vx: 0, vy: 40, life: 1.6, col: '#ffffff', sz: 7 });
@@ -1477,18 +1607,18 @@ function kohaiCover() {
 // 稼いだお金で昇進する。役職ごとに特典がつき、課長・部長・役員でスーツが変わる
 const RANKS = [
   [0, '平社員', ''],
-  [100000, '主任', '有給+1'],
-  [200000, '係長', '後輩が1人配属'],
-  [350000, '課長代理', '武器レベル+1'],
-  [500000, '課長', 'メンタル上限+1'],
-  [700000, '次長', 'ノイキャン支給'],
-  [1000000, '部長', '有給+1'],
-  [1400000, '本部長', '後輩が1人配属'],
-  [2000000, '常務', 'メンタル上限+1'],
-  [2800000, '専務', '武器レベルMAX'],
-  [4000000, '副社長', '有給+2'],
-  [6000000, '社長', 'エナドリ覚醒'],
-  [10000000, '会長', '画面の弾をすべて換金'],
+  [1000000, '主任', '有給+1'],
+  [2000000, '係長', '後輩が1人配属'],
+  [3500000, '課長代理', '武器レベル+1'],
+  [5000000, '課長', 'メンタル上限+1'],
+  [7000000, '次長', 'ノイキャン支給'],
+  [10000000, '部長', '有給+1'],
+  [14000000, '本部長', '後輩が1人配属'],
+  [20000000, '常務', 'メンタル上限+1'],
+  [28000000, '専務', '武器レベルMAX'],
+  [40000000, '副社長', '有給+2'],
+  [60000000, '社長', 'エナドリ覚醒'],
+  [100000000, '会長', '画面の弾をすべて換金'],
 ];
 function promoPerk(i) {
   const g = G, P = g.player;
@@ -1698,6 +1828,7 @@ function bossKilled(B) {
     B.say = { txt: def.key === 'client' ? 'その条件でお願いします！' : '…今日のところは勘弁してやる', t: 2.2 };
     g.score += def.bonus;
     g.items.push({ type: "kohai", x: B.x, y: B.y });
+    if (g.day % 3 === 0 && g.day) g.items.push({ type: 'life', x: clamp(B.x + 40, 30, W - 30), y: B.y });
     g.midResult = { ok: true, txt: def.stamp + '　+' + yen(def.bonus) };
     g.stamp = { txt: def.stamp, t: 0, col: '#e5172f' };
     addText(W / 2, 220, def.winTxt, '#ffd84a', 16, 2);
@@ -1911,6 +2042,7 @@ function drawPlay() {
     if (it.type === "kohai") { ctx.fillStyle = "rgba(157,255,176,0.25)"; ctx.beginPath(); ctx.arc(it.x, by, 17, 0, 7); ctx.fill(); blitPix(kohaiPix, it.x, by, 1.5); if (blink()) drawText("後輩", it.x, by + 18, 9, "#9dffb0"); }
     else if (it.type === 'weapon') { const wd = WEAPONS[it.w]; ctx.fillStyle = wd.col; roundRect(ctx, it.x - 12, by - 12, 24, 24, 5); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); drawText(wd.ch, it.x, by + 1, 14, '#fff', 'center', true, false); if (blink()) drawText(wd.name, it.x, by + 21, 9, '#fff'); }
     else if (isBad(it.type)) { const a = 0.35 + Math.sin(bgT * 12) * 0.2; ctx.fillStyle = 'rgba(255,30,60,' + a + ')'; ctx.beginPath(); ctx.arc(it.x, by, 16, 0, 7); ctx.fill(); ctx.strokeStyle = '#ff3050'; ctx.lineWidth = 2; ctx.stroke(); drawEmo(ITEM[it.type], it.x, by, 20); if (blink()) drawText(BAD[it.type], it.x, by + 20, 9, '#ff8fa8'); }
+    else if (it.type === 'life') { ctx.fillStyle = 'rgba(125,255,176,' + (0.4 + Math.sin(bgT * 10) * 0.2) + ')'; ctx.beginPath(); ctx.arc(it.x, by, 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); drawEmo(ITEM.life, it.x, by, 21); drawText('1UP', it.x, by + 24, 11, '#7dffb0'); }
     else drawEmo(ITEM[it.type], it.x, by, 20);
   }
   for (const e of g.en) {
@@ -1921,6 +2053,7 @@ function drawPlay() {
     if (e.type === 'ghost') ctx.globalAlpha = e.guard > 0 ? 0.22 : 0.9;
     blitPix(ENEMY_PIX[e.type], e.x + (e.type === "claim" || e.type === 'yakuza' ? rnd(-1, 1) : 0), e.y, e.type === "meet" ? 3 : FACE_EN[e.type] ? 1.5 : 2);
     ctx.globalAlpha = 1;
+    if (e.dashT > 0) drawText('！', e.x, e.y - e.r - 12, 20, '#ff5a5a');
     if (e.fuse != null) drawText(Math.ceil(e.fuse), e.x, e.y - 24, 16 + (e.fuse % 1) * 6, '#ff5a5a');
     if (e.tag > 0 && ENAME[e.type]) drawText(ENAME[e.type], clamp(e.x, 34, W - 34), e.y + 26, 10, '#ffe9a8');
     if (e.type === 'elder' && Math.floor(bgT * 2 + e.baseX) % 2) drawText('くどくど', e.x, e.y + 24, 8, '#bfe8bf');
@@ -1957,17 +2090,30 @@ function drawPlay() {
     if (b.kind === 'stapler') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.fillStyle = '#dfe6f2'; ctx.fillRect(-1.5, -6, 3, 12); ctx.fillStyle = '#7f8ea8'; ctx.fillRect(-3, -6, 6, 2); ctx.restore(); }
     else if (b.kind === 'fusen') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate((b.rot || 0) + b.t * 8); ctx.fillStyle = '#ffe14a'; ctx.fillRect(-5, -5, 10, 10); ctx.fillStyle = '#f2b400'; ctx.fillRect(-5, -5, 10, 3); ctx.restore(); }
     else if (b.kind === 'kami') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(9, 8); ctx.lineTo(0, 4); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#3fb7d8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(0, 4); ctx.stroke(); ctx.restore(); }
+    else if (b.kind === 'meishi') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.t * 16); ctx.fillStyle = '#ff9a3c'; ctx.fillRect(-9, -6, 18, 12); ctx.fillStyle = '#ffffff'; ctx.fillRect(-8, -5, 16, 10); ctx.fillStyle = '#4a5060'; ctx.fillRect(-5, -2, 7, 1.5); ctx.fillRect(-5, 1, 10, 1.5); ctx.restore(); }
+    else if (b.kind === 'keihi') { ctx.fillStyle = '#8a6400'; ctx.beginPath(); ctx.arc(b.x, b.y, 9, 0, 7); ctx.fill(); ctx.fillStyle = Math.floor(b.t * 16) % 2 ? '#fff2b0' : '#ffd84a'; ctx.beginPath(); ctx.arc(b.x, b.y, 7.5, 0, 7); ctx.fill(); drawText('¥', b.x, b.y + 0.5, 11, '#8a6400', 'center', true, false); }
+    else if (b.kind === 'keshi') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.sin(b.t * 18) * 0.35); ctx.fillStyle = '#ffffff'; ctx.fillRect(-7, -11, 14, 8); ctx.fillStyle = '#ff6fae'; ctx.fillRect(-7, -4, 14, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(-7, 1, 14, 3); ctx.restore(); }
+    else if (b.kind === 'naiyo') { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx)); ctx.fillStyle = 'rgba(180,138,255,0.45)'; ctx.fillRect(-24, -3, 16, 6); ctx.fillStyle = '#6a3ad0'; ctx.fillRect(-10, -7, 20, 14); ctx.fillStyle = '#f2eaff'; ctx.fillRect(-9, -6, 18, 12); ctx.fillStyle = '#e5172f'; ctx.fillRect(-3, -3, 6, 6); ctx.restore(); }
     else if (b.kind === 'laser') { const h = b.w / 2; ctx.fillStyle = 'rgba(255,79,216,0.35)'; ctx.fillRect(b.x - h - 4, b.y - b.len / 2, b.w + 8, b.len); ctx.fillStyle = '#ff7ae4'; ctx.fillRect(b.x - h, b.y - b.len / 2, b.w, b.len); ctx.fillStyle = '#fff2fc'; ctx.fillRect(b.x - h * 0.4, b.y - b.len / 2, b.w * 0.4, b.len); }
     else blit(hankoSpr, b.x, b.y, 10, 13);
   }
   if (g.weapon === 'laser' && !g.laserOn && !(g.ev && g.ev.type === 'update')) { const r = 7 + g.power * 2 + Math.sin(bgT * 50) * 2; ctx.fillStyle = 'rgba(255,79,216,0.5)'; ctx.beginPath(); ctx.arc(P.x, P.y - 22, r + 4, 0, 7); ctx.fill(); ctx.fillStyle = '#fff2fc'; ctx.beginPath(); ctx.arc(P.x, P.y - 22, r * 0.55, 0, 7); ctx.fill(); }
   ctx.globalAlpha = 1;
 
+  for (const z of g.zaps) {
+    if (z.ring) { ctx.strokeStyle = 'rgba(255,216,74,' + z.t * 4 + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(z.x, z.y, z.ring * (1 - z.t * 2.5), 0, 7); ctx.stroke(); continue; }
+    for (const [w, c] of [[5, 'rgba(60,190,255,0.5)'], [1.8, '#ffffff']]) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(z.pts[0].x, z.pts[0].y);
+      for (let k = 1; k < z.pts.length; k++) { const a = z.pts[k - 1], b = z.pts[k]; for (let n = 1; n <= 5; n++) { const j = n < 5 ? 7 : 0; ctx.lineTo(a.x + (b.x - a.x) * n / 5 + rnd(-j, j), a.y + (b.y - a.y) * n / 5 + rnd(-j, j)); } }
+      ctx.stroke();
+    }
+  }
   for (let i = g.opts - 1; i >= 0; i--) {
     const o = optPos(i), hp = g.khp[i] ?? KOHAI_HP, hurt = g.kinv[i] > 0;
     ctx.fillStyle = hp <= 1 ? 'rgba(255,120,140,0.22)' : 'rgba(157,255,176,0.18)'; ctx.beginPath(); ctx.arc(o.x, o.y, 13, 0, 7); ctx.fill();
-    if (!(hurt && Math.floor(bgT * 16) % 2)) blitPix(kohaiPix, o.x + 1 + (hurt ? rnd(-1.5, 1.5) : 0), o.y + Math.sin(bgT * 8 + i) * 1.5, 2);
+    if (!(hurt && Math.floor(bgT * 16) % 2)) blitPix((JOBS[g.kjob[i]] || { pix: kohaiPix }).pix, o.x + 1 + (hurt ? rnd(-1.5, 1.5) : 0), o.y + Math.sin(bgT * 8 + i) * 1.5, 2);
     for (let k = 0; k < KOHAI_HP; k++) { ctx.fillStyle = k < hp ? '#9dffb0' : 'rgba(255,255,255,0.18)'; ctx.fillRect(o.x - 7 + k * 5, o.y + 15, 4, 3); }
+    if (JOBS[g.kjob[i]]) drawText(JOBS[g.kjob[i]].ch, o.x + 14, o.y + 16, 9, JOBS[g.kjob[i]].col);
     if (hp <= 1 && Math.floor(bgT * 2) % 2) drawEmo('💦', o.x + 11, o.y - 13, 10);
   }
   for (const q of g.quitters) {
@@ -2161,6 +2307,7 @@ function drawHUD() {
     drawText(cur[1], 300, 43, 10, g.promo ? '#ffd84a' : '#c9b6ff', 'right', true, false);
     if (nx) { const k = clamp((g.score - cur[0]) / (nx[0] - cur[0]), 0, 1); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(236, 50, 64, 3); ctx.fillStyle = k > 0.85 ? '#ffd84a' : '#c9b6ff'; ctx.fillRect(236, 50, 64 * k, 3); if (k > 0.85 && Math.floor(bgT * 4) % 2) drawText('昇進間近', 232, 52, 8, '#ffd84a', 'right', true, false); } }
   for (let i = 0; i < g.maxMental; i++) drawEmo(i < g.mental ? '💗' : '🖤', 128 + i * 15, 46, 12);
+  drawEmo('👔', 134, 28, 13); drawText('×' + g.lives, 143, 29, 12, g.lifeT > 0 && Math.floor(bgT * 8) % 2 ? '#7dffb0' : g.lives > 1 ? '#ffffff' : '#ff8fa8', 'left', true, false);
   const wd = WEAPONS[g.weapon];
   ctx.fillStyle = wd.col; roundRect(ctx, 10, 53, 12, 12, 3); ctx.fill(); drawText(wd.ch, 16, 59.5, 8, '#fff', 'center', true, false);
   drawText(wd.name + (g.energyT > 0 ? ' MAX' : ' Lv' + g.power), 26, 59, 10, g.energyT > 0 ? '#ff9df0' : '#ffd84a', 'left', true, false);
@@ -2195,7 +2342,7 @@ function drawTitle() {
   drawText('定時弾幕', W / 2, 136, 50, '#fff');
   drawText('〜 企業戦士、定時に帰還せよ 〜', W / 2, 180, 15, '#ffd84a');
   panel(354, 214);
-  const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器5種（レーザー砲も）・👟速さ・🎧バリア', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩を拾うと最大3人ついてきて一緒に撃つ', '● 続けて倒すとHITが伸びて稼ぎが倍に'];
+  const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器5種（レーザー砲も）・👟速さ・🎧バリア', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩は最大3人。職種ごとに違う弾で援護する', '● 2機スタート。👔か稼ぎ（2000万円〜）で1UP'];
   L.forEach((l, i) => drawText(l, 34, 370 + i * 18.6, 11, i < 3 ? '#ffe9a8' : '#dfe6ff', 'left', false, false));
   for (const [k, bx] of [['normal', 22], ['hard', W / 2 + 4]]) {
     const d = DIFFS[k], bw = W / 2 - 26;
