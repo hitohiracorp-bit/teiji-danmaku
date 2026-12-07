@@ -684,7 +684,7 @@ function bgmTick() {
     return;
   }
   const t = TRACKS[BGM.cur]; if (!t) return;
-  const spb = 60 / (t.bpm + (BGM.cur === 'stage' && G ? G.day * 1.5 : 0)) / 4;
+  const spb = 60 / (t.bpm + (BGM.cur === 'stage' && G ? G.day * 1.5 + (G.combo >= 500 ? 14 : 0) : BGM.cur === 'boss' && G && G.boss && G.boss.near ? 26 : 0)) / 4;
   if (!BGM.next || BGM.next < now) BGM.next = now + 0.03;
   while (BGM.next < ahead) {
     bgmStep(t, BGM.step, BGM.next, spb, BGM.tr);
@@ -695,7 +695,7 @@ function bgmTick() {
 setInterval(() => { try { bgmTick(); } catch (e) { } }, 30);
 // 場面に合わせて曲を選ぶ。道中の曲は季節で調を変える
 function bgmScene() {
-  if (scene === 'roll') bgmSet('roll');
+  if (scene === 'roll' || scene === 'home') bgmSet('roll');
   else if (scene === 'title' || scene === 'ending') bgmSet('title');
   else if ((scene === 'play' || scene === 'pause') && G) {
     if (G.boss && !G.boss.dying) bgmSet('boss', G.boss.def.mid ? -2 : 0);
@@ -844,19 +844,19 @@ const inBtn = (b, x, y) => (x - b.x) ** 2 + (y - b.y) ** 2 <= (b.r + 6) ** 2;
 function newGame() {
   G = { year: 1, yearScore: 0, day: 0, score: 0, mental: 5, maxMental: 5, power: 1, bombs: DF().bombs, maxCombo: 0, graze: 0, rank: 0, opts: 0, khp: [], kinv: [], kcur: [], kjob: [], kft: [], kLost: 0, lives: 2, ext: 0, weapon: 'hanko', speedLv: 0, barrier: 0 };
   moneyProp(G);
-  startDay();
+  startDay(); cinePrologue();
 }
 function startDay() {
   const types = ['survey', 'allmail', 'update', 'pressure'].sort(() => Math.random() - 0.5);
   Object.assign(G, {
     dayT: 0, ot: 0, player: { x: W / 2, y: H - 110, inv: 2.5 }, trail: [], optFireT: 0, objs: [], objT: 2.5, pb: [], eb: [], en: [], items: [], fx: [], texts: [], coins: [], timers: [],
     spawnT: 2, fireT: 0, laserOn: false, laserHitY: 0, boss: null, bossPhase: false, bossDead: 0, midDone: false, midResult: null,
-    banner: { txt: yearTag() + D().name, sub: D().theme + '　' + D().m + '月1日 出社', t: 2.4 },
+    banner: null,
     events: G.day === 0 && !loopN() ? [{ at: 0.25, type: types[0] }] : [{ at: 0.25, type: types[0] }, { at: 0.75, type: types[1] }],
     ev: null, mailQ: 0, energyT: 0, combo: G.combo || 0, comboT: HIT_KEEP, bigAt: G.day || loopN() ? [0.1, 0.6] : [0.6], dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], lz: [], zaps: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
-  scene = 'play'; sceneT = 0;
+  scene = 'play'; sceneT = 0; cineMonth();
 }
 function D() { return DAYS[G.day]; }
 function optTrail(i) { const t = G.trail, k = Math.min((i + 1) * 11, t.length - 1); return k >= 0 ? t[k] : G.player; }
@@ -999,6 +999,7 @@ cv.addEventListener('pointerdown', e => {
   const p = toLocal(e);
   try { cv.setPointerCapture(e.pointerId); } catch (err) { }
   if (scene === 'play') {
+    if (G.cine) { skipCine(); ptrs.set(e.pointerId, { role: inBtn(BTN.focus, p.x, p.y) ? 'focus' : 'drag', lx: p.x, ly: p.y }); return; }
     if (inBtn(BTN.pause, p.x, p.y)) { scene = 'pause'; return; }
     if (inBtn(BTN.bomb, p.x, p.y)) { useBomb(); ptrs.set(e.pointerId, { role: 'none' }); return; }
     if (inBtn(BTN.focus, p.x, p.y)) { ptrs.set(e.pointerId, { role: 'focus' }); return; }
@@ -1020,7 +1021,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true; initAudio();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (scene === 'play') {
-    if (e.code === 'KeyX' || e.code === 'Space') useBomb();
+    if (G.cine) { if (!e.repeat && ['Space', 'Enter', 'KeyX', 'KeyZ'].includes(e.code)) skipCine(); }
+    else if (e.code === 'KeyX' || e.code === 'Space') useBomb();
     if (e.code === 'KeyP' || e.code === 'Escape') scene = 'pause';
   } else if ((scene === 'over' || scene === 'ending') && e.code === 'KeyT') { scene = 'title'; sceneT = 0; }
   else if (scene === 'title' && e.code === 'Digit2') tapScreen(99999, 99999);
@@ -1058,6 +1060,7 @@ function tapScreen(x, y) {
     adNext('retry'); retryMonth(false);
   } else if (scene === 'roll') {
     if (x > W - 90 && y < 50) endRoll(); else G.roll.fast = !G.roll.fast;
+  } else if (scene === 'home') { scene = 'ending'; sceneT = 0; endFx = [];
   } else if (scene === 'ending') {
     if (y >= 586 && y <= 628) { scene = 'title'; sceneT = 0; } else if ((y >= 532 && y <= 582) || y > 900) nextYear();
   }
@@ -1068,6 +1071,125 @@ function nextYear() {
   adNext('year-' + G.year); startDay();
   later(2.6, () => addText(W / 2, 210, pick(['また4月が来た…', '新年度です（昨年度と同じ）', '目標は前年比120%です']), '#ffd84a', 16, 2.4));
   sfx(660, 0.1, 'square', 0.05); sfx(990, 0.15, 'square', 0.04);
+}
+// ===== 見せ場（ゲームを止めて見せる短い演出。タップで飛ばせる）=====
+const MONTH_COPY = { 4: ['四月', '新年度。また、ここから。'], 5: ['五月', '連休は、もう終わった。'], 6: ['六月', '祝日が、ない。'], 7: ['七月', '領収書が、降ってくる。'], 8: ['八月', '夏休みは、都市伝説。'], 9: ['九月', '評価は、忘れた頃にやってくる。'], 10: ['十月', '誰かが、見ている。'], 11: ['十一月', '年末は、もう始まっている。'], 12: ['十二月', '忘年会まで、生き延びろ。'], 1: ['一月', '初夢は、残業だった。'], 2: ['二月', '28日しか、ない。'], 3: ['三月', 'すべては、この決算のために。'] };
+const MONTH_COL = { 4: '#ff8fb5', 5: '#5fd17a', 6: '#7a8cff', 7: '#3fc7ff', 8: '#ff7a2a', 9: '#e0b040', 10: '#d06a30', 11: '#b05a3a', 12: '#e5172f', 1: '#f0d060', 2: '#8fc7ff', 3: '#ffd84a' };
+// 月の終わりに家から届くメッセージ。3月に向けて少しずつ近づいていく
+const HOME = ['今日は早い？ ごはん作って待ってるね', 'カレー、明日のぶんもあるから大丈夫', '傘、持って行った？', '花火、ベランダから少し見えたよ', 'スイカ、ひと切れ残してあるよ', '月がきれいだよ。会社からも見える？', '無理しないでね。ほんとに', '今日は鍋にしたよ。ひとりで食べたけど', 'ケーキ、半分とってあるからね', 'お雑煮、あたためればすぐ食べられるよ', '帰ってくる音がすると、ほっとするんだ', '今日は、起きて待ってる'];
+const HOME2 = ['今年こそ、晩ごはん一緒に食べようね', '顔、忘れそう（うそだよ）', '録画、もう容量がないよ', '植木鉢に花が咲いたよ', '席、空けてあるからね', '玄関の電気、つけておくね'];
+const HOME_OVER = ['先に寝るね。おやすみ', 'ラップしておくね', '…今日も遅いのかな', '玄関の電気、つけたままにしておくね'];
+const homeMsg = () => loopN() ? HOME2[(G.day + loopN()) % HOME2.length] : HOME[G.day % 12];
+function boom() { noise(0.35, 0.2); sfx(80, 0.45, 'sine', 0.14, -45); }
+function startCine(kind, max, beats = [], o = {}) { G.cine = { kind, t: 0, max, beats, ...o }; }
+function updateCine(dt) {
+  const c = G.cine, a = c.t; c.t += dt;
+  for (const [t, fn] of c.beats) if (a <= t && c.t > t) fn();
+  if (c.t >= c.max) G.cine = null;
+}
+function skipCine() { if (G.cine && G.cine.t > 0.3) G.cine = null; }
+const cineMonth = () => startCine('month', 1.9, [[0.05, () => sfx(300, 0.2, 'sawtooth', 0.04, 500)], [0.32, boom]]);
+const cinePrologue = () => startCine('prologue', 6.8, [[0.1, () => sfx(880, 0.08, 'square', 0.03)], [1.6, () => sfx(700, 0.08, 'square', 0.03)], [3.2, () => sfx(62, 0.3, 'sine', 0.14)], [4.8, boom]], { next: 1 });
+const cineVs = def => startCine('vs', 2.2, [[0, () => sfx(200, 0.25, 'sawtooth', 0.06, 600)], [0.3, boom], [0.75, () => { sfx(1400, 0.4, 'square', 0.04, -900); noise(0.2, 0.18); }]], { def });
+const cineBomb = () => startCine('bomb', 0.85, [[0, () => sfx(520, 0.5, 'sawtooth', 0.05, 700)], [0.3, boom]]);
+const cineFinish = def => startCine('finish', 2.1, [[0, () => sfx(2200, 0.25, 'sawtooth', 0.05, -1800)], [0.55, boom], [1.05, () => { boom(); sfx(1320, 0.5, 'square', 0.04); }]], { def });
+const cineRevive = () => startCine('revive', 1.8, [[0.1, () => sfx(60, 0.15, 'sine', 0.16)], [0.6, () => sfx(60, 0.15, 'sine', 0.16)], [1.1, () => { boom(); sfx(660, 0.4, 'square', 0.05, 440); }]]);
+// 斜めの太い文字
+function slant(txt, x, y, size, col, edge = '#000', align = 'center') {
+  ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, -0.18, 1, 0, 0);
+  ctx.font = '900 ' + size + 'px ' + FONT; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.22; ctx.strokeStyle = edge; ctx.strokeText(txt, 0, 0);
+  ctx.fillStyle = col; ctx.fillText(txt, 0, 0); ctx.restore();
+}
+// 出た瞬間に大きく、すっと元の大きさになる文字
+function slamText(t, at, txt, x, y, size, col, edge) {
+  if (t < at) return; const p = Math.min(1, (t - at) / 0.14);
+  ctx.save(); ctx.globalAlpha *= p; ctx.translate(x + (p >= 1 && t - at < 0.35 ? rnd(-3, 3) : 0), y); const k = 1 + (1 - p) * 1.8; ctx.scale(k, k); slant(txt, 0, 0, size, col, edge); ctx.restore();
+}
+function rays(x, y, col, n = 18, r0 = 70) {
+  ctx.fillStyle = col;
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.floor(bgT * 14) * 1.7 + (i * 37 % 10) * 0.03, w = 0.02 + (i * 7 % 5) * 0.012, r = r0 + (i * 53 % 40); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.lineTo(x + Math.cos(a - w) * 760, y + Math.sin(a - w) * 760); ctx.lineTo(x + Math.cos(a + w) * 760, y + Math.sin(a + w) * 760); ctx.fill(); }
+}
+const silCache = new Map();
+function sil(pix, col) {
+  const k = silCache.get(pix) || {}; silCache.set(pix, k);
+  return k[col] ||= pixCanvas(pix.width, pix.height, (p, r, x) => { x.drawImage(pix, 0, 0); x.globalCompositeOperation = 'source-in'; r(0, 0, pix.width, pix.height, col); });
+}
+const heroPix = () => PLAYER_LOOK[rankTier(G.rank || 0)][lookLv(G) - 1][0];
+function drawCine() {
+  const c = G.cine, t = c.t, out = clamp((c.max - t) / 0.2, 0, 1);
+  ctx.save();
+  if (c.kind === 'prologue') {
+    ctx.globalAlpha = out; ctx.fillStyle = '#05060c'; ctx.fillRect(0, 0, W, H);
+    if (t < 4.8) [['午前9時、出社。', 0.1], ['定時まで、あと9時間。', 1.6], ['……まだ一度も、定時で帰れたことがない。', 3.2]].forEach(([tx, at], i) => { if (t > at) { ctx.globalAlpha = Math.min(1, (t - at) * 2.5); drawText(tx.slice(0, Math.ceil((t - at) * 22)), W / 2, 250 + i * 46, i === 2 ? 14 : 18, i === 2 ? '#ff8fa8' : '#fff'); } });
+    else { ctx.fillStyle = '#c0102a'; ctx.fillRect(0, 0, W, H); rays(W / 2, 290, 'rgba(0,0,0,0.35)', 22, 130); slamText(t, 4.8, '定時は、', W / 2, 240, 52, '#fff'); slamText(t, 5.2, '奪い取れ。', W / 2 + 6, 318, 60, '#ffd84a'); blitPix(heroPix(), W / 2 + 12, 450, 5); }
+  } else if (c.kind === 'month') {
+    const m = D().m, [kj, cp] = MONTH_COPY[m], p = Math.min(1, t / 0.28), e = 1 - (1 - p) ** 3, off = t > c.max - 0.25 ? ((t - c.max + 0.25) / 0.25) ** 2 * W * 1.4 : 0;
+    ctx.fillStyle = 'rgba(4,6,14,' + 0.75 * p * out + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate((e - 1) * W * 1.3 + off, 0); ctx.fillStyle = MONTH_COL[m]; ctx.beginPath(); ctx.moveTo(-60, 232); ctx.lineTo(W + 60, 178); ctx.lineTo(W + 60, 352); ctx.lineTo(-60, 406); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate((1 - e) * W * 1.3 - off, 0); slant(kj, W / 2, 284, kj.length > 2 ? 92 : 124, '#fff', '#0a0c18'); ctx.restore();
+    if (t > 0.4) { ctx.globalAlpha = Math.min(1, (t - 0.4) * 4) * out; drawText(cp, W / 2, 436, 19, '#fff'); drawText(yearTag() + D().theme, W / 2, 160, 14, MONTH_COL[m]); }
+  } else if (c.kind === 'vs') {
+    const d = c.def, e = 1 - (1 - Math.min(1, t / 0.28)) ** 3, o = (1 - e) * W + (1 - out) * W, col = d.crown ? '#8a6400' : '#7a0f2a';
+    ctx.fillStyle = 'rgba(0,0,0,' + 0.8 * out + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(o, 0); ctx.beginPath(); ctx.moveTo(0, 70); ctx.lineTo(W, 70); ctx.lineTo(W, 268); ctx.lineTo(0, 372); ctx.closePath(); ctx.clip(); ctx.fillStyle = col; ctx.fillRect(0, 0, W, H); rays(255, 190, 'rgba(255,255,255,0.10)'); blitPix(FACE_PIX[d.key], 256, 190, 8); slant(d.name, 92, 130, d.name.length > 4 ? 30 : d.name.length > 3 ? 36 : 46, '#fff'); drawText(d.title, 14, 172, 12, '#ffe9a8', 'left'); ctx.restore();
+    ctx.save(); ctx.translate(-o, 0); ctx.beginPath(); ctx.moveTo(0, 380); ctx.lineTo(W, 276); ctx.lineTo(W, 560); ctx.lineTo(0, 560); ctx.closePath(); ctx.clip(); ctx.fillStyle = '#12306a'; ctx.fillRect(0, 0, W, H); rays(96, 470, 'rgba(255,255,255,0.10)'); blitPix(heroPix(), 108, 468, 7); slant(RANKS[G.rank || 0][1], 258, 420, 38, '#fff'); drawText('ただ、家に帰りたい。', W - 14, 460, 12, '#bfe3ff', 'right'); ctx.restore();
+    slamText(t, 0.3, 'VS', W / 2, 322, 74, '#ffd84a', '#c0102a');
+    if (t > 0.9) { ctx.globalAlpha = out; ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 566, W, 40); drawText('「' + d.line.slice(0, Math.ceil((t - 0.9) * 40)) + '」', W / 2, 586, d.line.length > 18 ? 13 : 16, '#fff'); }
+  } else if (c.kind === 'bomb') {
+    ctx.globalAlpha = Math.min(1, t * 12) * out;
+    const gr = ctx.createLinearGradient(0, 180, 0, 440); gr.addColorStop(0, '#ff7a3a'); gr.addColorStop(0.55, '#ffd27a'); gr.addColorStop(0.56, '#1f9fc0'); gr.addColorStop(1, '#0d4f86');
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.beginPath(); ctx.moveTo(0, 210); ctx.lineTo(W, 170); ctx.lineTo(W, 420); ctx.lineTo(0, 460); ctx.closePath(); ctx.clip(); ctx.fillStyle = gr; ctx.fillRect(0, 160, W, 310);
+    ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.arc(250, 318, 44, Math.PI, 0); ctx.fill(); rays(250, 318, 'rgba(255,255,255,0.25)', 16, 60); drawEmo('🏝️', 300, 350, 60);
+    blitPix(heroPix(), 80 + t * 24, 330, 7); slamText(t, 0.1, '有給、', 230, 236, 40, '#fff', '#c0102a'); slamText(t, 0.3, '取ります！！', 222, 396, 42, '#ffd84a', '#c0102a');
+  } else if (c.kind === 'finish') {
+    const a = t < 0.55; ctx.globalAlpha = out; ctx.fillStyle = a ? '#f6f2e8' : '#c0102a'; ctx.fillRect(0, 0, W, H);
+    const hx = a ? -40 + t / 0.55 * 300 : 262, sc = a ? '#0a0a10' : '#12060a';
+    rays(W / 2, 300, a ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.3)', 24, 150);
+    const bx = a ? 0 : Math.min(14, (t - 0.55) * 60); const bp = sil(FACE_PIX[c.def.key], sc), w = 24 * 8;
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(bp, 0, 0, 24, 12, W / 2 - w / 2 - bx, 130, w, w / 2); ctx.drawImage(bp, 0, 12, 24, 12, W / 2 - w / 2 + bx, 130 + w / 2, w, w / 2); ctx.imageSmoothingEnabled = true;
+    blitPix(sil(heroPix(), sc), hx, 420, 5);
+    ctx.strokeStyle = a ? '#c0102a' : '#fff'; ctx.lineWidth = a ? 5 : Math.max(0.5, 12 - (t - 0.55) * 16); const q = Math.min(1, t / 0.3); ctx.beginPath(); ctx.moveTo(-10, 300); ctx.lineTo(-10 + (W + 20) * q, 300 - 150 * q); ctx.stroke();
+    slamText(t, 0.55, 'お先に', W / 2, 474, 54, '#fff', '#0a0a10'); slamText(t, 1.05, '失礼します！！', W / 2, 550, 45, '#ffd84a', '#0a0a10');
+  } else if (c.kind === 'revive') {
+    ctx.globalAlpha = out; ctx.fillStyle = t < 1.1 ? '#04040a' : '#103a70'; ctx.fillRect(0, 0, W, H);
+    if (t < 1.1) { ctx.globalAlpha = Math.min(1, t * 3); blitPix(sil(heroPix(), '#3a4468'), W / 2 + 8, 350, 5); drawText(t < 0.6 ? 'もう…だめか…' : '「' + homeMsg() + '」', W / 2, 230, t < 0.6 ? 20 : 15, t < 0.6 ? '#8a94b8' : '#ffe9a8'); }
+    else { rays(W / 2, 350, 'rgba(255,255,255,0.2)', 24, 90); blitPix(heroPix(), W / 2 + 12, 370, 7); slamText(t, 1.1, '帰るんだ！！', W / 2, 220, 54, '#fff', '#c0102a'); }
+  }
+  ctx.restore();
+}
+// スマホの通知
+function drawPhone(y, msg, t) {
+  if (t < 0) return; const p = Math.min(1, t / 0.25), k = 1 - (1 - p) ** 3;
+  ctx.save(); ctx.globalAlpha = k; ctx.translate(0, (1 - k) * 24);
+  ctx.fillStyle = 'rgba(250,250,255,0.96)'; roundRect(ctx, 24, y, W - 48, 54, 14); ctx.fill();
+  drawEmo('🏠', 50, y + 27, 24); drawText('家からのメッセージ', 74, y + 16, 10, '#7a819c', 'left', true, false); drawText(msg, 74, y + 36, msg.length > 18 ? 12 : 13.5, '#1a2030', 'left', true, false);
+  ctx.restore();
+}
+// 結末：家のドアが開く
+const homePix = pixCanvas(12, 24, (p, r) => { const c = '#7a4a30'; r(3, 0, 6, 1, c); r(2, 1, 8, 6, c); r(3, 7, 6, 1, c); r(5, 8, 2, 1, c); r(2, 9, 8, 8, c); r(1, 10, 1, 6, c); r(10, 10, 1, 6, c); r(3, 17, 2, 7, c); r(7, 17, 2, 7, c); r(4, 11, 4, 6, '#a8704a'); });
+function updateHome(dt) {
+  const h = G.home, a = h.t; h.t += dt;
+  for (const [t, f] of [[1.3, 330], [1.6, 262], [2.4, 180], [4.2, 523], [4.35, 659], [4.5, 784]]) if (a <= t && h.t > t) sfx(f, 0.5, 'sine', 0.06);
+  if (h.t > 10.5) { scene = 'ending'; sceneT = 0; endFx = []; }
+}
+function drawHome() {
+  const t = G.home.t, op = clamp((t - 2.4) / 1.4, 0, 1), w = 8 + op * 92;
+  ctx.fillStyle = '#070a18'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 40; i++) { ctx.fillStyle = 'rgba(255,255,255,' + (0.3 + Math.sin(bgT * 2 + i) * 0.2) + ')'; ctx.fillRect(i * 83 % W, i * 47 % 200, 2, 2); }
+  ctx.fillStyle = '#151a2c'; ctx.fillRect(60, 210, 240, 250); ctx.fillStyle = '#20263c'; ctx.beginPath(); ctx.moveTo(40, 212); ctx.lineTo(W / 2, 130); ctx.lineTo(W - 40, 212); ctx.fill(); ctx.fillStyle = '#0c1020'; ctx.fillRect(0, 460, W, H - 460);
+  ctx.fillStyle = '#ffd98a'; ctx.fillRect(84, 270, 36, 36); ctx.fillStyle = '#151a2c'; ctx.fillRect(101, 270, 2, 36); ctx.fillRect(84, 287, 36, 2);
+  ctx.fillStyle = '#3a2a20'; ctx.fillRect(138, 300, 100, 160);
+  if (op > 0) {
+    ctx.fillStyle = '#ffe3a0'; ctx.fillRect(138, 300, w, 160);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gr = ctx.createRadialGradient(188, 400, 10, 188, 440, 330); gr.addColorStop(0, 'rgba(255,200,110,' + 0.5 * op + ')'); gr.addColorStop(1, 'rgba(255,160,60,0)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); ctx.restore();
+    if (op > 0.7) { ctx.globalAlpha = (op - 0.7) / 0.3; blitPix(homePix, 188, 412, 4); ctx.globalAlpha = 1; }
+  }
+  const hy = 600 - Math.min(1, t / 1.3) * 68; blitPix(t < 2.4 ? sil(heroPix(), '#1c2440') : heroPix(), 196, hy, 4);
+  const say = (at, end, tx, y, sz, col) => { if (t > at && t < end) { ctx.globalAlpha = Math.min(1, (t - at) * 2.5); drawText(tx, W / 2, y, sz, col); ctx.globalAlpha = 1; } };
+  say(0.3, 2.4, G.year > 1 ? G.year + '年ぶんの仕事を終えて' : '一年ぶんの仕事を終えて', 70, 15, '#9fb4e8');
+  say(2.6, 99, '「ただいま」', 66, 26, '#fff'); say(4.2, 99, '「おかえり」', 108, 30, '#ffe9a8'); say(7.2, 99, '「……明日も会社？」', 616, 16, '#c9d2f0');
 }
 // ===== エンディングロール =====
 const AFTER = {
@@ -1091,10 +1213,10 @@ function startRoll() {
   head('この1年の記録');
   for (const [a, b] of [['今年度の稼ぎ', yen(g.score - g.yearScore)], ['累計の稼ぎ', yen(g.score)], ['最大HIT', g.maxCombo + ' HIT'], ['かすり', g.graze + '回'], ['残り', g.lives + '機']]) add(27, { l: a, r: b });
   y += 60; line('この物語はフィクションです', 12, '#9fb4e8'); line('実在の会社・上司とは関係ありません', 12, '#9fb4e8'); line('（たぶん）', 12, '#9fb4e8');
-  y += 130; line('明日も会社です', 24, '#ffd84a');
+  y += 130; line('帰ろう。', 28, '#ffd84a');
   g.roll = { L, h: y, pos: 0, fast: false }; scene = 'roll'; sceneT = 0;
 }
-function endRoll() { scene = 'ending'; sceneT = 0; endFx = []; }
+function endRoll() { scene = 'home'; sceneT = 0; G.home = { t: 0 }; }
 // 最後の行が画面の中央に来たら少し止めて、結果へ
 function updateRoll(dt) {
   const r = G.roll, end = r.h + H / 2 - 18;
@@ -1143,6 +1265,7 @@ function useBomb() {
   for (const o of G.objs) if (!o.broken) hitObj(o, 30);
   if (G.boss && G.boss.arrived && !G.boss.leaving) G.boss.hp -= 40;
   G.player.inv = Math.max(G.player.inv, 2.5); G.flash = 0.6; G.shake = 0.4;
+  cineBomb();
   G.banner = { txt: '有給休暇を取得しました', sub: '（理由：私用のため）', t: 1.4 };
   noise(0.6, 0.18); sfx(120, 0.6, 'sawtooth', 0.07, -60);
 }
@@ -1153,8 +1276,11 @@ function update(rdt) {
   bgmScene();
   if (scene === 'play' && G) bgScroll += rdt * (55 + LV() * 3); else if (scene === 'title') bgScroll += rdt * 30;
   if (scene === 'roll') { updateRoll(rdt); return; }
+  if (scene === 'home') { updateHome(rdt); return; }
+  if (scene === 'dayclear' && sceneT - rdt < 0.9 && sceneT >= 0.9) { sfx(1320, 0.1, 'sine', 0.06); sfx(1760, 0.2, 'sine', 0.05); }
   if (scene === 'ending') { updateEnding(rdt); return; }
   if (scene !== 'play') return;
+  if (G.cine) { const pro = G.cine.next; updateCine(rdt); if (!G.cine && pro) cineMonth(); return; }
   const g = G, P = g.player, d = D();
   // 演出用のタイマー（スローの影響を受けない）
   for (const tm of g.timers) { tm.t -= rdt; if (tm.t <= 0 && !tm.done) { tm.done = true; tm.fn(); } }
@@ -1730,6 +1856,7 @@ function revive() {
   g.lives--; g.mental = g.maxMental; g.bombs = Math.max(g.bombs, 2); P.inv = 4; g.slow = 0.9; g.flash = 0.6; g.shake = 0.6;
   g.eb = []; g.lz = [];
   for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; g.fx.push({ x: P.x, y: P.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, life: 0.8, col: i % 2 ? '#7ac8ff' : '#ffffff', sz: 4 }); }
+  cineRevive();
   g.banner = { txt: pick(['替えのスーツで復帰！', 'まだ帰れない！', '休職から復帰！']), sub: '残り ' + g.lives + '機　メンタル全回復', t: 2 };
   bgmJingle('promo');
 }
@@ -1755,7 +1882,7 @@ function playerHit(msg) {
   if (g.power > 1) g.power--;
   if (g.opts > 0) { const i = g.opts - 1; later(0.25, () => { if (G === g && g.opts > i) { g.kinv[i] = 0; kohaiHit(i, '先輩のミスで連帯責任…'); } }); }
   if (g.mental <= 0 && g.lives > 1) { revive(); return; }
-  if (g.mental <= 0) { g.lives = 0; scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); offerReward(); }
+  if (g.mental <= 0) { g.lives = 0; g.homeOver = null; scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); offerReward(); }
 }
 
 // 後輩が弾を受ける
@@ -1911,7 +2038,7 @@ function updateBoss(B, dt) {
   if (B.dying) return;
   if (B.wait > 0) {
     B.wait -= dt;
-    if (B.wait <= 0) { g.cutin = { def, t: 2.1, max: 2.1 }; B.say = { txt: def.line, t: 3.5 }; sfx(140, 0.5, 'sawtooth', 0.07, 200); noise(0.3, 0.12); }
+    if (B.wait <= 0) { if (def.mid) g.cutin = { def, t: 2.1, max: 2.1 }; else cineVs(def); B.say = { txt: def.line, t: 3.5 }; sfx(140, 0.5, 'sawtooth', 0.07, 200); noise(0.3, 0.12); }
     return;
   }
   const homeY = def.mid ? 120 : 130;
@@ -2002,6 +2129,7 @@ function updateBoss(B, dt) {
     B.ft *= DF().ft;
   }
   G.spdBoost = 1;
+  if (!def.mid && !B.near && B.hp < B.max * 0.18) { B.near = true; g.milestone = { txt: pick(['帰れるぞ！！', 'あと、ひと押し！']), sub: '出口の光が見えてきた', t: 1.8 }; sfx(880, 0.15, 'square', 0.05, 440); }
   if (B.hp <= 0) bossKilled(B);
 }
 
@@ -2012,6 +2140,7 @@ function bossKilled(B) {
   coinBurst(B.x, B.y, def.mid ? 25 : 45);
   g.eb.length = 0; g.lz = []; g.en.forEach(e => { e.hp = 0; e.guard = 0; });
   g.shake = 1; g.flash = 0.8; g.slow = 1.3;
+  if (!def.mid) cineFinish(def);
   for (let i = 0; i < 5; i++) later(i * 0.2, () => { burst(B.x + rnd(-34, 34), B.y + rnd(-34, 34), 30, ['#fff', '#ffd84a', '#ff7a9a', '#7ac8ff']); noise(0.3, 0.14); });
   if (def.mid) {
     B.say = { txt: def.key === 'client' ? 'その条件でお願いします！' : '…今日のところは勘弁してやる', t: 2.2 };
@@ -2213,6 +2342,13 @@ function drawPlay() {
   ctx.save();
   if (g.shake > 0) ctx.translate(rnd(-4, 4) * g.shake * 2, rnd(-4, 4) * g.shake * 2);
   drawBG();
+  if (g.combo >= 500) {
+    // ゾーン：床に光の線が走る
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const hu = bgT * 60 % 360, n = g.combo >= 1000 ? 26 : 16;
+    ctx.fillStyle = 'hsla(' + hu + ',90%,50%,0.09)'; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < n; i++) { const x = i * 73 % W, y = (bgT * (500 + i * 37 % 300) + i * 131) % (H + 160) - 160; ctx.fillStyle = 'hsla(' + (hu + i * 12) + ',90%,65%,0.28)'; ctx.fillRect(x, y, 2, 120); }
+    ctx.restore();
+  }
 
   for (const o of g.objs) {
     const pix = OBJ_PIX[o.type];
@@ -2375,7 +2511,9 @@ function drawPlay() {
   if (g.combo >= 3) {
     const mul = hitMul();
     ctx.globalAlpha = clamp(g.comboT * 1.5, 0.3, 1);
-    drawText(g.combo + ' HIT', 12, 112, 26, '#ffd84a', 'left');
+    if (g.combo !== g.hitSeen) { g.hitSeen = g.combo; g.hitPop = bgT; }
+    slant(g.combo + ' HIT', 16, 111, (g.combo >= 1000 ? 32 : g.combo >= 300 ? 29 : 26) + Math.max(0, 0.12 - (bgT - (g.hitPop || 0))) * 40, g.combo >= 500 ? 'hsl(' + (bgT * 200 % 360) + ',100%,72%)' : '#ffd84a', '#000', 'left');
+    if (g.combo >= 500) drawText('ZONE', 60, 148, 11, '#fff', 'left');
     drawText('×' + mul, 14, 136, 11, '#fff', 'left');
     ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(40, 132, 70, 6);
     ctx.fillStyle = '#ffd84a'; ctx.fillRect(40, 132, 70 * clamp(g.comboT / HIT_KEEP, 0, 1), 6);
@@ -2384,7 +2522,7 @@ function drawPlay() {
   if (g.milestone) {
     const m = g.milestone, p = 1.8 - m.t, s = p < 0.15 ? 1 + (0.15 - p) * 6 : 1;
     ctx.save(); ctx.globalAlpha = Math.min(1, m.t * 2); ctx.translate(W / 2, 190); ctx.scale(s, s);
-    drawText(m.txt, 0, 0, 34, '#ffd84a'); drawText(m.sub, 0, 30, 15, '#fff');
+    slant(m.txt, 0, 0, 40, '#ffd84a', '#c0102a'); drawText(m.sub, 0, 38, 16, '#fff');
     ctx.restore();
   }
   if (g.banner) {
@@ -2401,6 +2539,7 @@ function drawPlay() {
   if (g.cutin) drawCutin(g.cutin);
   if (g.stamp) drawStamp(g.stamp);
   drawHUD();
+  if (g.cine) drawCine();
 }
 
 function drawWarn(w) {
@@ -2532,8 +2671,10 @@ function drawTitle() {
   const foes = ["kacho", "bucho", "torishimari", "client", "claimer", "shacho", "kaicho"];
   foes.forEach((f, i) => blitPix(FACE_PIX[f], 30 + i * 50, 330 + Math.sin(bgT * 3 + i) * 5, 1.75));
   blitPix(playerPix, W / 2 + 7, 236, 3);
-  drawText('定時弾幕', W / 2, 136, 50, '#fff');
-  drawText('〜 企業戦士、定時に帰還せよ 〜', W / 2, 180, 15, '#ffd84a');
+  // 題字が1文字ずつ落ちてきて、キャッチコピーが入る
+  ['定', '時', '弾', '幕'].forEach((ch, i) => slamText(sceneT, 0.15 + i * 0.16, ch, 60 + i * 80, 104 + Math.sin(bgT * 2 + i) * 2, 74, i < 2 ? '#ffd84a' : '#fff', '#c0102a'));
+  drawText('〜 企業戦士、定時に帰還せよ 〜', W / 2, 160, 13, '#ffd84a');
+  slamText(sceneT, 1, '定時は、奪い取れ。', W / 2, 186, 21, '#fff', '#0a0c18');
   panel(354, 214);
   const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？　そして4月はまた来る', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器5種（レーザー砲も）・👟速さ・🎧バリア', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩は最大3人。職種ごとに違う弾で援護する', '● 2機スタート。👔か稼ぎ（1億円〜）で1UP'];
   L.forEach((l, i) => drawText(l, 34, 370 + i * 18.6, 11, i < 3 ? '#ffe9a8' : '#dfe6ff', 'left', false, false));
@@ -2559,14 +2700,16 @@ function drawDayClear() {
   const rows = [['処理した案件', g.dayKills + '件'], ['最大HIT', g.maxCombo + ' HIT'], ['かすり', g.dayGraze + '回'], ['来客対応', mr ? mr.txt : '—'], ['定時ボーナス', '+' + yen(c.teiji)], ['メンタル残りボーナス', '+' + yen(c.mentalB)], ['ノーミス手当', c.noHit ? '+' + yen(c.noHit) : '—'], ['残業代', '0円（みなし残業）'], ["今月の稼ぎ", '+' + yen(g.score - g.startScore)]];
   rows.forEach((r, i) => { drawText(r[0], 40, 222 + i * 26, 12.5, '#dfe6ff', 'left', false, false); drawText(r[1], W - 40, 222 + i * 26, 13, i === 7 || (i === 3 && mr && !mr.ok) ? '#ff8fa8' : i === 3 ? '#ffd84a' : '#fff', 'right', true, false); });
   drawText('（帰りにコンビニでメンタル+1）', W / 2, 466, 11, '#9dffb0', 'center', false, false);
+  drawPhone(548, homeMsg(), sceneT - 0.9);
   if (blink() && sceneT > 0.6) drawText(G.day + 1 < DAYS.length ? 'タップして ' + DAYS[G.day + 1].name + ' へ' : 'タップして 決算発表へ', W / 2, 505, 16, '#fff');
 }
+function drawOverMsg() { drawPhone(92, G.homeOver ||= pick(HOME_OVER), sceneT - 1.2); }
 function drawOver() {
   drawPlayFrozen();
   const g = G, B = g.boss;
   ctx.fillStyle = 'rgba(40,0,10,0.5)'; ctx.fillRect(0, 0, W, H);
   panel(160, 380);
-  drawText(g.bossPhase ? '残業確定' : 'メンタル限界', W / 2, 205, 32, '#ff5a7a');
+  slamText(sceneT, 0.1, g.bossPhase ? '残業確定' : 'メンタル限界', W / 2, 205, 36, '#ff5a7a'); drawOverMsg();
   drawText(yearTag() + D().name + '　' + clockStr() + (B ? '　' + B.def.name + 'に捕まった' : ''), W / 2, 242, 12, '#ffb0c8');
   drawEmo('🛌', W / 2, 296, 44);
   drawText(g.overMsg, W / 2, 344, 14, '#fff');
@@ -2633,6 +2776,7 @@ function loop(now) {
     else if (scene === 'dayclear') drawDayClear();
     else if (scene === 'over') drawOver();
     else if (scene === 'roll') drawRoll();
+    else if (scene === 'home') drawHome();
     else if (scene === 'ending') drawEnding();
   } catch (err) { console.error(err); }
   requestAnimationFrame(loop);
