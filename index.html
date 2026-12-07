@@ -152,7 +152,44 @@ const SUIT_TIERS = [
   { S: '#18181f', P: '#101016', r: '#e0b020' },
   { S: '#ecebf2', P: '#c9c8d4', r: '#8a2ad0', l: '#1a1a1a' },
 ];
-const PLAYER_TIERS = SUIT_TIERS.map(t => [mapSprite(PLAYER_ROWS, { ...PLAYER_PAL, ...t }), mapSprite(PLAYER_ROWS2, { ...PLAYER_PAL, ...t })]);
+// 強さで服装が変わる：Lv2 腕まくり → Lv3 ネクタイはちまき → Lv4 金髪が逆立つ覚醒
+const LOOK_PAL = { y: '#ffc814', Y: '#fff2a0' };
+const HAIR_UP = 5; // 覚醒したときに頭の上へ足す行数
+function lookRows(rows, lv) {
+  const a = rows.slice();
+  if (lv >= 2) { a[13] = '.kwSSSrSSSwkbk..'; a[14] = '.kskSSrSSkskbk..'; a[15] = '.kskSSSSSkskbk..'; }
+  if (lv >= 3) {
+    for (const j of [11, 12, 13, 14]) a[j] = a[j].replace('r', 'w');
+    a[5] = '.krrrrrrrkkgk...'; a[6] = 'rkhsssssskkgk...'; a[7] = 'rkskssskskkgk...'.slice(0, 16);
+  }
+  if (lv < 4) return a;
+  a[0] = 'kkyyyYyyyk.k....'; a[1] = 'kyyYyyYyykkgk...'; a[2] = 'kyYYyYYyykkgk...'; a[3] = 'kyYyyYyyykkgk...'; a[4] = '.kyyyyyyykkgk...'; a[6] = 'rkysssssskkgk...';
+  return ['..k...k.........', '.kyk.kyk..k.....', '.kyykkyyk.kyk...', '.kyyykyYykyyk...', 'kkyyyyyYyyyk....'].concat(a);
+}
+const PLAYER_LOOK = SUIT_TIERS.map(t => [1, 2, 3, 4].map(lv => [PLAYER_ROWS, PLAYER_ROWS2].map(rw => mapSprite(lookRows(rw, lv), { ...PLAYER_PAL, ...t, ...LOOK_PAL }))));
+const lookLv = g => g.energyT > 0 ? 4 : clamp(g.power, 1, 4);
+// 足元の位置をそろえて自機を描く
+function drawHero(g, x, y, k, frame, lv) { blitPix(PLAYER_LOOK[rankTier(g.rank || 0)][lv - 1][frame], x, y - (lv === 4 ? HAIR_UP * k / 2 : 0), k); }
+// ドットの炎のオーラ
+function drawAura(x, y, size, cols, a) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const u = Math.max(2, Math.round(size / 8)), f = Math.floor(bgT * 18);
+  cols.forEach((c, n) => {
+    const w = size * (1 - n * 0.28); ctx.globalAlpha = a; ctx.fillStyle = c;
+    for (let dx = -w; dx <= w; dx += u) {
+      const e = 1 - Math.abs(dx) / (w + u), j = Math.abs(Math.sin(Math.round(dx / u) * 12.9 + f * 2.7 + n * 5));
+      const up = size * (0.35 + 2.4 * e * e + 0.5 * e) * (0.5 + 0.5 * j) * (1 - n * 0.14), dn = size * 0.85 * Math.sqrt(e);
+      ctx.fillRect(Math.round(x + dx), Math.round(y - up), u, Math.round(up + dn));
+    }
+  });
+  ctx.restore();
+}
+function drawBolt(x, y, size) {
+  ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.5; ctx.beginPath();
+  let a = rnd(0, 6.28), bx = x + Math.cos(a) * size * 0.5, by = y + Math.sin(a) * size * 0.7; ctx.moveTo(bx, by);
+  for (let i = 0; i < 4; i++) { bx += rnd(-size, size) * 0.35; by += rnd(-size, size) * 0.35; ctx.lineTo(bx, by); }
+  ctx.stroke();
+}
 const rankTier = r => r >= 9 ? 3 : r >= 6 ? 2 : r >= 3 ? 1 : 0;
 // 後輩：グレーのスーツに緑ネクタイ、ハンコを掲げる新人
 const KOHAI_PAL = { k: PK, h: '#5a3a22', s: '#f6d2a8', w: '#ffffff', t: '#1f9d55', S: '#8a90a0', P: '#5a6070', r: '#e5172f', l: '#3a2416' };
@@ -704,7 +741,7 @@ function startDay() {
     spawnT: 2, fireT: 0, laserOn: false, laserHitY: 0, boss: null, bossPhase: false, bossDead: 0, midDone: false, midResult: null,
     banner: { txt: D().name, sub: D().theme + '　' + D().m + '月1日 出社', t: 2.4 },
     events: G.day === 0 ? [{ at: 0.25, type: types[0] }] : [{ at: 0.25, type: types[0] }, { at: 0.75, type: types[1] }],
-    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
+    ev: null, mailQ: 0, energyT: 0, combo: 0, comboT: 0, dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
   scene = 'play'; sceneT = 0;
@@ -1060,6 +1097,7 @@ function update(rdt) {
   g.coins = g.coins.filter(c => !c.done);
   g.hudPop = Math.max(0, (g.hudPop || 0) - rdt);
   checkPromo();
+  checkLook(rdt);
   if (g.promo) { g.promo.t += rdt; if (g.promo.t > 2.6) g.promo = null; }
   if (g.player.nameT > 0) g.player.nameT -= rdt;
   // ピンチ：残りメンタル1で心臓の音
@@ -1191,12 +1229,12 @@ function getItem(it) {
   sfx(880, 0.08, 'square', 0.04); sfx(1320, 0.1, 'square', 0.03);
   if (it.type === 'weapon') {
     const wd = WEAPONS[it.w];
-    if (it.w === g.weapon) { if (g.power < 3) { g.power++; addText(P.x, P.y - 34, wd.name + 'がLv' + g.power + 'に！', wd.col, 13, 1.3); } else { g.score += 1500; addText(P.x, P.y - 34, wd.name + '（最大）+' + yen(1500), wd.col, 12, 1.2); } }
+    if (it.w === g.weapon) { if (g.power < 4) { g.power++; addText(P.x, P.y - 34, wd.name + 'がLv' + g.power + 'に！', wd.col, 13, 1.3); } else { g.score += 1500; addText(P.x, P.y - 34, wd.name + '（最大）+' + yen(1500), wd.col, 12, 1.2); } }
     else { g.weapon = it.w; addText(P.x, P.y - 34, '武器チェンジ：' + wd.name + '（' + wd.sub + '）', wd.col, 13, 1.5); g.weaponFlash = 0.8; }
   }
   if (it.type === 'speed') { if (g.speedLv < 3) { g.speedLv++; addText(P.x, P.y - 34, 'スニーカー出社！速さLv' + g.speedLv, '#7ac8ff', 13, 1.3); } else { g.score += 1500; addText(P.x, P.y - 34, 'もう走れない +' + yen(1500), '#7ac8ff', 12, 1.2); } }
   if (it.type === 'barrier') { g.barrier = 3; addText(P.x, P.y - 34, 'ノイキャン装着！（3発まで防ぐ）', '#c9b6ff', 13, 1.4); sfx(500, 0.3, 'sine', 0.05, 400); }
-  if (it.type === 'coffee') { if (g.power < 3) { g.power++; addText(P.x, P.y - 34, 'コーヒー！' + WEAPONS[g.weapon].name + '強化', '#ffe28a', 12, 1.2); } else { g.score += 1000; addText(P.x, P.y - 34, 'コーヒー（もう飲めない）+' + yen(1000), '#ffe28a', 12, 1.2); } }
+  if (it.type === 'coffee') { if (g.power < 4) { g.power++; addText(P.x, P.y - 34, 'コーヒー！' + WEAPONS[g.weapon].name + '強化', '#ffe28a', 12, 1.2); } else { g.score += 1000; addText(P.x, P.y - 34, 'コーヒー（もう飲めない）+' + yen(1000), '#ffe28a', 12, 1.2); } }
   if (it.type === 'onigiri') { if (g.mental < g.maxMental) { g.mental++; addText(P.x, P.y - 34, '手作りおにぎり　メンタル+1', '#9dffb0', 12, 1.2); } else { g.score += 1000; addText(P.x, P.y - 34, 'おにぎり +' + yen(1000), '#9dffb0', 12, 1.2); } }
   if (it.type === 'yukyu') { g.bombs = Math.min(6, g.bombs + 1); addText(P.x, P.y - 34, '有給+1（使えるとは言ってない）', '#8fd8ff', 12, 1.4); }
   if (it.type === 'energy') { g.energyT = 7; g.wasEnergy = true; addText(P.x, P.y - 34, 'エナドリ！覚醒モード', '#ff9df0', 13, 1.2); }
@@ -1395,6 +1433,54 @@ function bulletsToCoins() {
   for (const b of g.eb) { g.score += 20; if (n++ < 130 && g.coins.length < 140) g.coins.push({ x: b.x, y: b.y, vx: rnd(-30, 30), vy: rnd(-60, -20), t: rnd(-0.15, 0.05) }); }
   if (n > 20) addText(W / 2, 300, '弾幕を換金！ +' + yen(n * 20), '#ffd84a', 15, 1.6);
   g.eb.length = 0;
+}
+// 強さが変わった瞬間の演出
+const LOOK_TXT = { 2: ['腕まくり！', '本気を出しはじめた'], 3: ['ネクタイはちまき！', 'もう誰にも止められない'], 4: ['覚　醒', '超・企業戦士　爆誕'] };
+function checkLook(rdt) {
+  const g = G, P = g.player, lv = lookLv(g), old = g.look || 1;
+  g.awkCd = Math.max(0, (g.awkCd || 0) - rdt);
+  if (g.pup) { g.pup.t += rdt; if (g.pup.t > g.pup.max) g.pup = null; }
+  if (lv === 4 && Math.random() < rdt * 22) g.fx.push({ x: P.x + rnd(-16, 16), y: P.y + rnd(0, 22), vx: rnd(-8, 8), vy: rnd(-190, -90), life: rnd(0.3, 0.6), col: pick(['#ffe14a', '#fff6c0', '#ffb300']), sz: rnd(2, 4) });
+  if (lv === old) return;
+  g.look = lv;
+  if (lv < old) { if (old === 4) { addText(P.x, P.y - 48, '髪が元に戻った…', '#c9b6ff', 11, 1.3); burst(P.x, P.y - 20, 12, ['#ffe14a', '#8a8a90']); } return; }
+  const big = lv === 4 && g.awkCd <= 0;
+  g.pup = { lv, t: 0, max: big ? 1.7 : 0.9, big };
+  const cols = lv === 4 ? ['#ffe14a', '#ffffff', '#ffb300'] : lv === 3 ? ['#ff5a5a', '#ffffff', '#ffd84a'] : ['#7ac8ff', '#ffffff'];
+  burst(P.x, P.y, lv * 14, cols);
+  for (let i = 0; i < lv * 8; i++) g.fx.push({ x: P.x + rnd(-26, 26), y: P.y + rnd(0, 30), vx: 0, vy: rnd(-420, -160), life: rnd(0.4, 0.9), col: pick(cols), sz: rnd(2, 5) });
+  g.shake = Math.max(g.shake, lv * 0.1); g.flash = Math.max(g.flash, lv === 4 ? 0.5 : 0.12);
+  [0, 1, 2, 3].slice(0, lv).forEach(i => later(i * 0.07, () => sfx([440, 660, 880, 1320][i], 0.16, 'square', 0.045, 120)));
+  if (big) {
+    // 覚醒：少しのあいだ無敵になり、まわりの弾を吹き飛ばす
+    g.awkCd = 20; g.slow = Math.max(g.slow, 1.1); P.inv = Math.max(P.inv, 2);
+    g.eb = g.eb.filter(b => (b.x - P.x) ** 2 + (b.y - P.y) ** 2 > 170 ** 2);
+    noise(0.9, 0.2); sfx(70, 1.1, 'sawtooth', 0.1, 500);
+  } else addText(P.x, P.y - 52, lv === 4 ? '覚醒！' : LOOK_TXT[lv][0], cols[0], 16, 1.3);
+}
+// 自機のうしろに出る光の柱と輪
+function drawPowerBack(g) {
+  const P = g.player, p = g.pup; if (!p) return;
+  const k = p.t / p.max, col = p.lv === 4 ? '255,225,74' : p.lv === 3 ? '255,110,90' : '122,200,255';
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const w = (10 + p.lv * 9) * (1 - k); ctx.fillStyle = `rgba(${col},${0.5 * (1 - k)})`; ctx.fillRect(P.x - w, 0, w * 2, P.y + 24); ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - k)})`; ctx.fillRect(P.x - w * 0.35, 0, w * 0.7, P.y + 24);
+  for (let i = 0; i < p.lv - 1; i++) { const q = k * 1.3 - i * 0.14; if (q <= 0 || q >= 1) continue; ctx.strokeStyle = `rgba(${col},${1 - q})`; ctx.lineWidth = 6 * (1 - q) + 1; ctx.beginPath(); ctx.arc(P.x, P.y, 12 + q * (60 + p.lv * 40), 0, 7); ctx.stroke(); }
+  ctx.restore();
+}
+// 覚醒のカットイン（画面の上半分。自機のまわりは隠さない）
+function drawAwaken(g) {
+  const p = g.pup; if (!p || !p.big) return;
+  const a = p.t < 0.12 ? p.t / 0.12 : clamp((p.max - p.t) / 0.3, 0, 1), y = 215;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(20,10,0,0.82)'; ctx.fillRect(0, y - 85, W, 170); ctx.fillStyle = '#ffd21e'; ctx.fillRect(0, y - 87, W, 3); ctx.fillRect(0, y + 84, W, 3);
+  ctx.beginPath(); ctx.rect(0, y - 84, W, 168); ctx.clip();
+  ctx.fillStyle = 'rgba(255,225,74,0.2)'; for (let i = 0; i < 22; i++) { const r = i / 22 * 6.283 + rnd(-0.04, 0.04); ctx.beginPath(); ctx.moveTo(88 + Math.cos(r) * 60, y + Math.sin(r) * 60); ctx.lineTo(88 + Math.cos(r - 0.05) * 400, y + Math.sin(r - 0.05) * 400); ctx.lineTo(88 + Math.cos(r + 0.05) * 400, y + Math.sin(r + 0.05) * 400); ctx.fill(); }
+  drawAura(86, y + 34, 58, ['#d07800', '#e0a010', '#c8b060'], 0.42 * a); ctx.globalAlpha = a;
+  // 変身の途中は元の姿と交互に点滅する
+  const lv = p.t < 0.5 && Math.floor(p.t * 22) % 2 ? 3 : 4; drawHero(g, 92 + rnd(-1, 1), y + 10, 5, 0, lv);
+  drawBolt(88, y, 60);
+  drawText(LOOK_TXT[4][0], 250, y - 14, 42, '#ffe14a'); drawText(LOOK_TXT[4][1], 250, y + 28, 13, '#ffffff');
+  ctx.restore();
 }
 function startEvent(type) {
   const g = G;
@@ -1789,11 +1875,14 @@ function drawPlay() {
     ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.globalAlpha = Math.max(0, 1 - q.t / 2.5); blitPix(kohaiPix, 0, 0, 2); ctx.restore(); ctx.globalAlpha = 1;
     if (q.t < 1.2) drawText('退職届', q.ox, q.oy + 40 * q.t + 10, 9, '#ffffff');
   }
+  drawPowerBack(g);
+  const look = lookLv(g);
+  if (look === 4) { drawAura(P.x + 1, P.y + 6, 27, ['#d07800', '#e0a010', '#c8b060'], 0.42); if (Math.random() < 0.18) drawBolt(P.x, P.y - 4, 30); }
+  else if (look === 3) drawAura(P.x, P.y + 8, 19, ['#b03018'], 0.35);
   if (!(P.inv > 0 && Math.floor(bgT * 14) % 2)) {
     if (g.energyT > 0) { ctx.fillStyle = 'rgba(255,120,240,0.25)'; ctx.beginPath(); ctx.arc(P.x, P.y, 22 + Math.sin(bgT * 20) * 3, 0, 7); ctx.fill(); }
-    const tier = PLAYER_TIERS[rankTier(g.rank || 0)];
     if ((g.rank || 0) >= 9) { ctx.fillStyle = 'rgba(255,216,74,' + (0.12 + Math.sin(bgT * 6) * 0.06) + ')'; ctx.beginPath(); ctx.arc(P.x, P.y, 24, 0, 7); ctx.fill(); }
-    blitPix(Math.floor(bgT * 5) % 2 ? tier[1] : tier[0], P.x + 5, P.y + 2, 2);
+    drawHero(g, P.x + 5, P.y + 2, 2, Math.floor(bgT * 5) % 2, look);
     if (P.nameT > 0) { ctx.globalAlpha = Math.min(1, P.nameT); ctx.fillStyle = 'rgba(255,255,255,0.92)'; const nm = RANKS[g.rank][1], nw = nm.length * 10 + 10; roundRect(ctx, P.x - nw / 2, P.y - 44, nw, 15, 3); ctx.fill(); drawText(nm, P.x, P.y - 36, 10, '#1a2a4a', 'center', true, false); ctx.globalAlpha = 1; }
   }
   if (g.barrier > 0) { const rb = 20 + Math.sin(bgT * 10) * 1.5; ctx.strokeStyle = 'rgba(201,182,255,' + (0.4 + 0.15 * g.barrier) + ')'; ctx.lineWidth = 1 + g.barrier; ctx.beginPath(); ctx.arc(P.x, P.y, rb, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(201,182,255,0.12)'; ctx.fill(); drawEmo('🎧', P.x, P.y - 26, 12); }
@@ -1866,6 +1955,7 @@ function drawPlay() {
     ctx.globalAlpha = 1;
   }
   if (g.warn) drawWarn(g.warn);
+  drawAwaken(g);
   if (g.cutin) drawCutin(g.cutin);
   if (g.stamp) drawStamp(g.stamp);
   drawHUD();
@@ -2062,7 +2152,7 @@ function drawEnding() {
   panel(330, 290);
   drawText('年度末、完走！', W / 2, 80, 36, '#ffd84a');
   drawText('企業戦士、1年間の任務完了（' + DF().name + '）', W / 2, 122, 14, '#fff');
-  drawEmo('🍺', W / 2 - 40, 190, 40); blitPix(PLAYER_TIERS[rankTier(g.rank || 0)][0], W / 2 + 27, 196, 2.5);
+  drawEmo('🍺', W / 2 - 40, 190, 40); drawHero(g, W / 2 + 27, 196, 2.5, 0, lookLv(g));
   drawText('最終役職　' + RANKS[g.rank || 0][1], W / 2, 270, 18, '#ffd84a');
   drawText('1年間で稼いだお金', W / 2, 356, 12, '#9fb4e8');
   drawText(yen(g.score), W / 2, 384, 26, '#fff');
