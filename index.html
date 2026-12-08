@@ -75,6 +75,16 @@ function orbSprite(col, r) {
     x.fillStyle = g; x.fillRect(0, 0, w, h);
   });
 }
+// 奥さんのメッセージの吹き出し（1=白、2=緑）
+function bubbleSprite(txt, k) {
+  const w = txt.length * 12 + 14, h = 20;
+  return sprite('b' + txt + k, w + 14, h + 8, (x) => {
+    x.fillStyle = k === 2 ? '#8ae86a' : '#ffffff'; x.strokeStyle = '#e5306a'; x.lineWidth = 2;
+    x.beginPath(); if (k === 2) { x.moveTo(w, 10); x.lineTo(w + 12, 6); x.lineTo(w, 20); } else { x.moveTo(14, 10); x.lineTo(2, 6); x.lineTo(14, 20); } x.fill(); x.stroke();
+    roundRect(x, 7, 4, w, h, 9); x.stroke(); x.fill();
+    x.fillStyle = '#1a2030'; x.font = 'bold 11px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 7 + w / 2, 15);
+  });
+}
 function wordSprite(txt, col) {
   const w = txt.length * 12 + 10, h = 18;
   return sprite('w' + txt + col, w + 6, h + 6, (x) => {
@@ -344,9 +354,11 @@ function portrait(o) {
     p(8, 13, sh); p(15, 13, sh); r(9, 15, 6, 1, sh);
     // 髪型
     const st = o.style || 'short';
-    if (st === 'short' || st === 'side' || st === 'messy') {
+    if (st === 'long') { r(5, 5, 2, 13, K); r(17, 5, 2, 13, K); r(4, 8, 1, 9, K); r(19, 8, 1, 9, K); r(5, 7, 2, 10, hc); r(17, 7, 2, 10, hc); }
+    if (st === 'short' || st === 'side' || st === 'messy' || st === 'long') {
       r(9, 1, 6, 1, K); r(8, 2, 8, 1, K); r(7, 3, 10, 1, K); r(6, 4, 12, 3, K);
       r(9, 2, 6, 1, hc); r(8, 3, 8, 1, hc); r(7, 4, 10, 2, hc); r(7, 6, 2, 2, hc); r(15, 6, 2, 2, hc); p(7, 8, hc); p(16, 8, hc);
+      if (st === 'long') { r(9, 6, 6, 1, hc); p(9, 7, hc); p(14, 7, hc); r(9, 3, 4, 1, 'rgba(255,255,255,0.3)'); }
       if (st === 'side') { r(10, 6, 5, 1, hc); p(10, 3, 'rgba(255,255,255,0.35)'); p(10, 4, 'rgba(255,255,255,0.35)'); }
       if (st === 'messy') { p(8, 1, hc); p(11, 0, hc); p(14, 1, hc); p(16, 2, hc); p(7, 2, hc); }
     }
@@ -400,6 +412,7 @@ function portrait(o) {
     }
     if (o.scar) { p(15, 8, '#b04040'); p(15, 9, '#b04040'); p(14, 10, '#b04040'); p(14, 11, '#b04040'); }
     if (o.hachi) { r(6, 6, 12, 2, '#f4f4f4'); r(11, 6, 2, 2, '#e5172f'); p(5, 7, '#f4f4f4'); p(4, 8, '#f4f4f4'); }
+    if (o.apron) { r(8, 19, 8, 5, '#fff'); r(8, 17, 1, 2, '#fff'); r(15, 17, 1, 2, '#fff'); p(11, 20, '#ff5a8a'); p(13, 20, '#ff5a8a'); r(11, 21, 3, 1, '#ff5a8a'); p(12, 22, '#ff5a8a'); }
     if (o.badge) { r(5, 19, 2, 2, '#e8c040'); p(5, 19, '#a02060'); }
     if (o.vein) { const vc = '#ff2030'; p(18, 3, vc); p(20, 3, vc); p(19, 4, vc); p(18, 5, vc); p(20, 5, vc); }
     if (o.sweat) { const sc = '#9fe0ff'; p(18, 6, sc); r(18, 7, 1, 2, sc); p(17, 7, sc); }
@@ -427,20 +440,24 @@ const FACES = {
   hoken: { style: 'side', hair: '#5a3a22', mouth: 'smile', blush: true, suit: '#e07a9a', tie: '#ffffff', bow: true },
   consul: { style: 'pomp', hair: '#3a2a20', eyes: 'glasses', glassCol: '#2f6bd8', mouth: 'smile', suit: '#2f5a8a', noTie: true, shirt: '#ffffff' },
   spy: { style: 'short', hair: '#0e0e14', eyes: 'sun', mouth: 'flat', suit: '#0e0e14', tie: '#0e0e14' },
+  wife: { style: 'long', hair: '#7a4a30', skin: '#ffdcb8', shade: '#e8b48c', eyes: 'closed', mouth: 'smile', blush: true, suit: '#f08aa8', noTie: true, shirt: '#ffdcb8', apron: true },
   claimer: { style: 'messy', hair: '#3a2a20', skin: '#f0a080', shade: '#d07a60', brows: 'angry', mouth: 'open', vein: true, suit: '#6a6a6a', tie: '#3050a0' },
 };
 const FACE_PIX = {};
 for (const k in FACES) FACE_PIX[k] = portrait(FACES[k]);
 // 体力が半分になると、ボスの身につけた物が飛ぶ。NUDE=飛んだあとの顔、POP=飛んでいく物
-const POP_OF = { torishimari: ['メガネ', { eyes: 'dot' }], kansa: ['サングラス', { eyes: 'dot' }], shachoBonen: ['宴会の帽子', { party: false }], shacho: ['つけヒゲ', { mustache: null }], kaicho: ['王冠', { crown: false }] };
+const POP_OF = { torishimari: ['メガネ', { eyes: 'dot' }], kansa: ['サングラス', { eyes: 'dot' }], shachoBonen: ['宴会の帽子', { party: false }], shacho: ['つけヒゲ', { mustache: null }], kaicho: ['王冠', { crown: false }], wife: ['笑顔', { sweat: false, eyes: 'dot', brows: 'angry', brow: '#4a2010', mouth: 'open', blush: false, vein: true, skin: '#ffc0a0' }] };
 const NUDE = {}, POP = {};
-for (const k of ['kacho', 'bucho', 'torishimari', 'keiri', 'honbu', 'jinji', 'kansa', 'senmu', 'shachoBonen', 'fukusha', 'cfo', 'shacho', 'kaicho', 'client', 'claimer']) {
+for (const k of ['kacho', 'bucho', 'torishimari', 'keiri', 'honbu', 'jinji', 'kansa', 'senmu', 'shachoBonen', 'fukusha', 'cfo', 'shacho', 'kaicho', 'client', 'claimer', 'wife']) {
   const [name, o] = POP_OF[k] || ['カツラ', { style: 'bald' }];
   NUDE[k] = portrait({ ...FACES[k], sweat: true, ...o });
   const a = FACE_PIX[k].getContext('2d').getImageData(0, 0, 24, 24), b = portrait({ ...FACES[k], ...o }).getContext('2d').getImageData(0, 0, 24, 24).data;
   for (let i = 0; i < b.length; i += 4) if (a.data[i] === b[i] && a.data[i + 1] === b[i + 1] && a.data[i + 2] === b[i + 2] && a.data[i + 3] === b[i + 3]) a.data[i + 3] = 0;
   POP[k] = { name, pix: pixCanvas(24, 24, (p, r, x) => x.putImageData(a, 0, 0)) };
 }
+{ const x = POP.wife.pix.getContext('2d'); x.clearRect(0, 0, 24, 24); x.fillStyle = '#ffdcb8'; x.beginPath(); x.arc(12, 11, 7, 0, 7); x.fill(); x.fillStyle = PK; x.fillRect(8, 10, 3, 1); x.fillRect(13, 10, 3, 1); x.fillStyle = '#7a3a2a'; x.fillRect(10, 14, 4, 1); x.fillRect(9, 13, 1, 1); x.fillRect(14, 13, 1, 1); }
+// 奥さんのフライパン
+const panPix = pixCanvas(20, 20, (p, r, x) => { const d = (R, c) => { for (let i = 0; i < 20; i++) for (let j = 0; j < 20; j++) if ((i - 7.5) ** 2 + (j - 7.5) ** 2 <= R * R) p(i, j, c); }; for (let i = 0; i < 8; i++) { r(11 + i, 11 + i, 3 - (i > 6), 3 - (i > 6), '#ff8a3a'); p(12 + i, 12 + i, '#8a3a10'); } d(7.6, '#fff'); d(6.8, '#23252e'); d(5.2, '#4a4e5c'); r(4, 4, 3, 1, '#aab0c0'); r(4, 5, 1, 2, '#aab0c0'); });
 ENEMY_PIX.claim = FACE_PIX.claimer;
 for (const k of ['yakuza', 'elder', 'demo', 'giin', 'hoken', 'consul', 'spy']) ENEMY_PIX[k] = FACE_PIX[k];
 // 顔のドット絵を使う敵（少し小さめに描く）
@@ -733,6 +750,7 @@ const BOSSES = {
   shacho: { name: '社長', emo: '👴', hp: 650, size: 58, pats: ['spiral', 'ring', 'fan', 'rain', 'flower'], title: "年度末の決算を背負う男", line: "決算発表まで、誰も帰さん！", tag: '社長', next: 'kaicho', words: ['新規事業', '思いつき', 'DX', 'シナジー', 'ビジョン', '全社で'], lines: ['ワシの夢を聞いてくれ', 'これからはDXだ！', '来週から新規事業な', 'みんな家族だ！'], die: '…会長、おつかれさまです！' },
   kaicho: { name: '会長', emo: '👴', hp: 900, size: 66, crown: true, pats: ['money', 'spiral', 'flower', 'curtain', 'ring'], title: '影の支配者', line: '…君、名前は何だったかな？', tag: '真のボス', words: ['鶴の一声', '白紙撤回', 'わしの判断', '昔はな', '根性', '前例がない'], lines: ['この会社はわしが作った', '社長はまだまだじゃな', 'わしの若い頃はな…', 'ふぉっふぉっふぉ'] },
   client: { name: '大口の商談先', emo: '🤵', hp: 150, size: 48, mid: true, pats: ['nego', 'fan', 'ring'], title: '予算はあります（ないです）', line: 'もう少しお安くなりません？', tag: '来客', words: ['値下げ', '相見積もり', '持ち帰ります', '前向きに', 'ご予算は', '稟議が', '来期から'], lines: ['上と相談しまして…', '他社さんはもっと安いんですよね', 'サンプルだけ無料で', '検討します（しない）'], bonus: 30000, stamp: '受注', winTxt: '受注！大型案件ゲット', escTxt: '一旦持ち帰らせてください', escStamp: '失注' },
+  wife: { name: '奥さん', emo: '👩', hp: 0, size: 48, mid: true, strong: true, life: 75, pats: ['pan', 'msg', 'unread', 'panmsg'], title: 'この世で最強', line: '今日、何の日か覚えてる？', tag: '最強', words: ['今どこ？', '何時に帰る？', '既読ついてるよ', 'ねえ', '牛乳買ってきて', '怒ってないよ', '別にいいけど', '夕飯は？', 'ふーん', '聞いてる？', 'へぇ、残業'], lines: ['怒ってないよ？', '結婚記念日、忘れてたよね', '「あとで」って、いつ？', '私、去年も言ったよね', '仕事と私、どっちが…なんてね'], bonus: 150000, stamp: '許し', winTxt: '許された！ 愛妻弁当で全回復', escTxt: '…今日、夕飯ないからね', escStamp: '飯抜き' },
   claimer: { name: '伝説のクレーマー', emo: '😡', hp: 170, size: 48, mid: true, pats: ['rage', 'rain', 'spiral'], title: '電話は3時間から', line: '責任者を出せ！！', tag: '来客', words: ['責任者を出せ', '誠意', 'SNSに書く', '返金', '謝罪しろ', '前代未聞', '訴える'], lines: ['誠意を見せろ！', 'ネットに書くからな！', 'お前じゃ話にならん！', '社長を呼べ！'], bonus: 20000, stamp: '解決', winTxt: 'クレーム処理完了！', escTxt: '二度と来るか！（また来る）', escStamp: '炎上' },
 };
 for (const k in BOSSES) BOSSES[k].key = k;
@@ -753,7 +771,7 @@ const DAYS = [
   { m: 11, last: 30, name: '11月', theme: '下期の追い込み', dur: 40, rate: 0.51, types: T4, boss: 'senmu', mid: 'claimer' },
   { m: 12, last: 31, name: '12月', theme: '忘年会シーズン', dur: 40, rate: 0.49, types: T4, boss: 'shachoBonen', mid: 'client' },
   { m: 1, last: 31, name: '1月', theme: '年始のあいさつ回り', dur: 40, rate: 0.47, types: T4, boss: 'fukusha', mid: 'claimer' },
-  { m: 2, last: 28, name: '2月', theme: '来期の予算会議', dur: 42, rate: 0.45, types: T4, boss: 'cfo', mid: 'client' },
+  { m: 2, last: 28, name: '2月', theme: '来期の予算会議', dur: 42, rate: 0.45, types: T4, boss: 'cfo', mid: 'wife' },
   { m: 3, last: 31, name: '3月', theme: '年度末の決算', dur: 44, rate: 0.43, types: T4, boss: 'shacho', mid: 'claimer' },
 ];
 // 難しさ。1周目は4月が0、3月が4。2周目からは高いところから始まり、周回するほど5に近づく
@@ -864,7 +882,7 @@ function startDay() {
     spawnT: 2, fireT: 0, laserOn: false, laserHitY: 0, boss: null, bossPhase: false, bossDead: 0, midDone: false, midResult: null,
     banner: null,
     events: G.day === 0 && !loopN() ? [{ at: 0.25, type: types[0] }] : [{ at: 0.25, type: types[0] }, { at: 0.75, type: types[1] }],
-    ev: null, mailQ: 0, energyT: 0, combo: G.combo || 0, comboT: HIT_KEEP, bigAt: G.day || loopN() ? [0.1, 0.6] : [0.6], dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], props: [], lz: [], zaps: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
+    ev: null, mailQ: 0, energyT: 0, combo: G.combo || 0, comboT: HIT_KEEP, bigAt: G.day || loopN() ? [0.1, 0.6] : [0.6], dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], props: [], lanes: [], lz: [], zaps: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
   scene = 'play'; sceneT = 0; cineMonth();
@@ -984,7 +1002,7 @@ function updateBig(e, dt) {
 const bmul = () => (1 + LV() * 0.07) * DF().bullet;
 function fire(x, y, ang, spd, opt = {}) {
   spd *= bmul() * (G.spdBoost || 1);
-  G.eb.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: opt.r || 4, col: opt.col || 'pink', txt: opt.txt, acc: opt.acc || 0, min: opt.min || 0, t: 0, turn: opt.turn || 0, gz: 0, wave: opt.wave || 0, av: opt.av || 0, home: opt.home || 0, split: opt.split || 0, bounce: opt.bounce || 0 });
+  G.eb.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: opt.r || 4, col: opt.col || 'pink', txt: opt.txt, acc: opt.acc || 0, min: opt.min || 0, t: 0, turn: opt.turn || 0, gz: 0, wave: opt.wave || 0, av: opt.av || 0, home: opt.home || 0, split: opt.split || 0, bounce: opt.bounce || 0, pan: opt.pan, bub: opt.bub });
 }
 const aim = (x, y) => Math.atan2(G.player.y - y, G.player.x - x);
 function fan(x, y, base, n, spread, spd, opt) { for (let i = 0; i < n; i++) fire(x, y, base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread), spd, opt); }
@@ -997,8 +1015,8 @@ function coinBurst(x, y, n) {
 }
 function spawnBoss(key) {
   const def = BOSSES[key];
-  const hp = def.mid ? (def.hp + Math.round(LV() * 45)) * DF().midHp * (1 + Math.min(1, loopN() * 0.2)) : def.hp * DF().bossHp * (1 - G.day * 0.017) * (1 + Math.min(1.5, loopN() * 0.3));
-  G.boss = { key, def, x: W / 2, y: -80, hp, max: hp, t: 0, wait: def.mid ? 1.8 : 3.2, arrived: false, pat: null, patT: 1.2, ft: 0, sub: 0, ang: 0, say: null, sayT: 4, flash: 0, life: def.mid ? 22 : 1e9, leaving: false };
+  const hp = def.strong ? BOSSES.kaicho.hp * 0.813 * 1.15 * DF().bossHp * (1 + Math.min(1.5, loopN() * 0.3)) : def.mid ? (def.hp + Math.round(LV() * 45)) * DF().midHp * (1 + Math.min(1, loopN() * 0.2)) : def.hp * DF().bossHp * (1 - G.day * 0.017) * (1 + Math.min(1.5, loopN() * 0.3));
+  G.boss = { key, def, x: W / 2, y: -80, hp, max: hp, t: 0, wait: def.mid ? 1.8 : 3.2, arrived: false, pat: null, patT: 1.2, ft: 0, sub: 0, ang: 0, say: null, sayT: 4, flash: 0, life: def.life || (def.mid ? 22 : 1e9), leaving: false };
   G.warn = { t: G.boss.wait, max: G.boss.wait, def };
   G.eb.length = 0;
 }
@@ -1107,9 +1125,9 @@ const GAG = {
   keiri: ['paper', '1円…足りない…', '経理部長、領収書に埋まる'], honbu: ['chair', '根性で止まれーー！！', '本部長、回りつづける'], jinji: ['stamp', '私の評価、高くない？', '人事部長、評価C'],
   kansa: ['shred', '証跡がーーー！！', '監査役、証拠隠滅'], senmu: ['para', '社長もそう言ってたのに…', '専務、天下り'], shachoBonen: ['rocket', 'ビンゴーーー！！', '社長、打ち上げ'],
   fukusha: ['train', 'まだ3軒あるのにーー！', '副社長、終点まで寝過ごす'], cfo: ['chart', 'オーマイROI！！', '外資系CFO、暴落'], shacho: ['bow', '有給、ぜんぶ認めます！！', '社長、渾身の土下座'],
-  kaicho: ['statue', '思い出した！ 君の名前は…', '会長、銅像になる（すぐ割れた）'], client: ['bow', 'ぜひ御社でお願いします！！', '大口受注'], claimer: ['balloon', '責任者を出せぇぇぇ…', 'クレーマー、怒りがしぼむ'],
+  kaicho: ['statue', '思い出した！ 君の名前は…', '会長、銅像になる（すぐ割れた）'], wife: ['sorry', '夕飯までには、帰ってきてね', '夫、渾身の土下座で許される'], client: ['bow', 'ぜひ御社でお願いします！！', '大口受注'], claimer: ['balloon', '責任者を出せぇぇぇ…', 'クレーマー、怒りがしぼむ'],
 };
-const GAG_HIT = { star: 1.5, stamp: 0.7, lift: 1.1, paper: 1.3, chair: 0.9, shred: 0.6, para: 0.5, rocket: 1.25, train: 0.75, chart: 0.5, bow: 0.55, statue: 1.5, balloon: 0.8 };
+const GAG_HIT = { star: 1.5, stamp: 0.7, lift: 1.1, paper: 1.3, chair: 0.9, shred: 0.6, para: 0.5, rocket: 1.25, train: 0.75, chart: 0.5, bow: 0.55, sorry: 0.6, statue: 1.5, balloon: 0.8 };
 function cineGag(def, pix) {
   const k = GAG[def.key][0], h = GAG_HIT[k];
   startCine('gag', 2.9, [[0, () => k === 'bow' || k === 'para' ? sfx(700, 0.4, 'sine', 0.05, -300) : sfx(300, 0.9, 'sine', 0.06, k === 'lift' || k === 'chart' ? -200 : 900)], [h, () => { if (k === 'star' || k === 'para') { sfx(2100, 0.5, 'sine', 0.06); sfx(2640, 0.6, 'sine', 0.04); } else boom(); }], [1.75, () => { sfx(392, 0.12, 'square', 0.05); }], [1.9, () => sfx(262, 0.35, 'square', 0.05)]], { def, pix });
@@ -1166,6 +1184,10 @@ function drawGag(c) {
   } else if (k === 'bow') {
     bg('#e8dcc0', '#cdb98a'); floor('#8a9a4a', 400); ctx.strokeStyle = '#5a6a2a'; ctx.lineWidth = 3; for (const x of [0, 120, 240, 360]) { ctx.beginPath(); ctx.moveTo(x, 400); ctx.lineTo(x * 1.5 - 90, H); ctx.stroke(); }
     if (a < 0) blitPix(pix, cx, 330 - Math.sin(u * 3.14) * 150, 6.5); else { const b = Math.abs(Math.sin(a * 9)) * 8 * Math.max(0, 1 - a); ctx.save(); ctx.translate(cx, 424 - b); ctx.rotate(Math.PI / 2); ctx.scale(0.75, 1); blitPix(pix, 0, 0, 6.5); ctx.restore(); ctx.strokeStyle = '#6a4a20'; ctx.lineWidth = 4; for (let i = 0; i < 7; i++) { const g = Math.PI + (i + 0.5) / 7 * Math.PI, r = 96 + Math.min(1, a * 5) * 24; ctx.beginPath(); ctx.moveTo(cx + Math.cos(g) * r, 420 + Math.sin(g) * r * 0.7); ctx.lineTo(cx + Math.cos(g) * (r + 24), 420 + Math.sin(g) * (r + 24) * 0.7); ctx.stroke(); } slamText(t, h, 'ドゲザァッ', cx, 250, 38, '#fff', '#6a4a20'); }
+  } else if (k === 'sorry') {
+    bg('#ffe6ee', '#ffb8cc'); floor('#8a9a4a', 420); ctx.strokeStyle = '#5a6a2a'; ctx.lineWidth = 3; for (const x of [0, 120, 240, 360]) { ctx.beginPath(); ctx.moveTo(x, 420); ctx.lineTo(x * 1.5 - 90, H); ctx.stroke(); }
+    blitPix(a < 0.6 ? NUDE.wife : FACE_PIX.wife, 236, 310, 8); if (a > 0.6) { drawEmo('🍱', 150, 380 - Math.min(1, (a - 0.6) * 5) * 20, 44); drawEmo('💗', 320, 190 - a * 14, 26); } else { ctx.save(); ctx.translate(330, 250); ctx.rotate(Math.sin(t * 20) * 0.2 - 1.6); blitPix(panPix, 0, 0, 5); ctx.restore(); }
+    if (a < 0) blitPix(heroFace, 84, 420 - Math.sin(u * 3.14) * 170, 4.5); else { ctx.save(); ctx.translate(84, 466); ctx.rotate(Math.PI / 2); ctx.scale(0.75, 1); blitPix(heroFace, 0, 0, 4.5); ctx.restore(); if (a < 0.9) slamText(t, h, 'ドゲザァッ', cx, 130, 38, '#fff', '#6a4a20'); }
   } else if (k === 'statue') {
     bg('#ffcf7a', '#ff8a5a'); rays(cx, 280, 'rgba(255,255,255,0.18)', 20, 110); floor('#7a5a4a', 470); ctx.fillStyle = '#c9c4bc'; ctx.fillRect(100, 396, 160, 74); drawText('創業者の像', cx, 434, 18, '#4a4038', 'center', true, false);
     const br = sil(pix, '#8a6a2a'); ctx.imageSmoothingEnabled = false; const w = 42;
@@ -1339,7 +1361,7 @@ function drawCine() {
     mincho(MONTH_COPY[m][1], W / 2, 548, 16, '#dfe4f2', 0.9); mincho((loopN() ? 'シーズン' + G.year + '　' : '') + D().name + '　' + D().theme, W / 2, 92, 13, '#8f9ab8', 0.1);
   } else if (c.kind === 'vs') {
     const d = c.def, bg = d.crown ? '#6a5010' : '#5a1626', sh = t * 10;
-    if (t < 1.2) { fill('#000'); eyeStrip(FACE_PIX[d.key], 150, 130, 18, sh - 8, bg); if (t > 0.4) eyeStrip(heroFace, 350, 130, 18, 8 - sh, '#16305e'); if (t > 0.8) mincho('18:00', W / 2, 315, 26, '#fff', 0.8, 'center', 0.08); }
+    if (t < 1.2) { fill('#000'); eyeStrip(FACE_PIX[d.key], 150, 130, 18, sh - 8, bg); if (t > 0.4) eyeStrip(heroFace, 350, 130, 18, 8 - sh, '#16305e'); if (t > 0.8) mincho(d.strong ? '結婚記念日' : '18:00', W / 2, 315, 26, '#fff', 0.8, 'center', 0.08); }
     else {
       closeUp(FACE_PIX[d.key], t - 1.2, bg, 11, 150); vignette(0.55); bars(); if (t < 1.28) fill('rgba(255,255,255,0.8)');
       tate(d.name, 318, 120, Math.min(44, 250 / d.name.length), '#fff', 1.25); fill('rgba(0,0,0,0.6)', 0, 494, W, 34); mincho('— ' + d.title, 18, 511, 15, '#ffe9a8', 1.5, 'left');
@@ -1422,7 +1444,7 @@ function drawHome() {
 const AFTER = {
   kacho: '匿名の連絡を、今も本名で送ってくる', bucho: '「例の件」が何だったか、本人も忘れた', torishimari: '誰が決めたのか、まだ調べている', keiri: '1円の誤差を追って旅に出た', honbu: '根性で体重を3kg落とした',
   jinji: '自分の評価がBで、落ち込んでいる', kansa: '自宅の冷蔵庫も監査している', senmu: '社長に「そんなこと言ってない」と言われた', fukusha: '5月になっても年始のあいさつ中', cfo: '日本語の勉強をASAPで始めた',
-  shacho: '一発芸の練習に余念がない', kaicho: '定時に帰って、犬を飼いはじめた', client: '「持ち帰ります」と言ったまま帰ってこない', claimer: '今では御社のいちばんのファン',
+  shacho: '一発芸の練習に余念がない', kaicho: '定時に帰って、犬を飼いはじめた', wife: '結婚記念日を、社内カレンダーに登録した', client: '「持ち帰ります」と言ったまま帰ってこない', claimer: '今では御社のいちばんのファン',
 };
 function startRoll() {
   const g = G, L = []; let y = 0;
@@ -1697,6 +1719,7 @@ function update(rdt) {
     if (b.split && b.t > 0.9) { b.dead = true; ring(b.x, b.y, b.split, rnd(0, 6.28), 100, { col: b.col, r: 3.5 }); burst(b.x, b.y, 5, ['#ffb300', '#ff5a5a']); }
   }
   g.eb = g.eb.filter(b => !b.dead && b.x > -30 && b.x < W + 30 && b.y > -40 && b.y < H + 30);
+  if (g.lanes) g.lanes = g.lanes.filter(l => (l.t -= dt) > 0);
   for (const l of g.lz) { l.t += dt; if (l.t < 0.55 && l.e.hp > 0) l.x = l.e.x; }
   g.lz = g.lz.filter(l => l.e.hp > 0 && l.t < 1.5);
   const hitR = DF().hitR || 2.5, hitK = DF().hit || 0.8;
@@ -2264,11 +2287,12 @@ function startEvent(type) {
 
 function updateBoss(B, dt) {
   const g = G, def = B.def;
+  const soft = def.mid && !def.strong;
   B.t += dt; B.flash = Math.max(0, B.flash - dt);
   if (B.dying) return;
   if (B.wait > 0) {
     B.wait -= dt;
-    if (B.wait <= 0) { if (def.mid) g.cutin = { def, t: 2.1, max: 2.1 }; else if (def.crown && !loopN()) cineTruth(def); else cineVs(def); B.say = { txt: def.line, t: 3.5 }; sfx(140, 0.5, 'sawtooth', 0.07, 200); noise(0.3, 0.12); }
+    if (B.wait <= 0) { if (def.mid && !def.strong) g.cutin = { def, t: 2.1, max: 2.1 }; else if (def.crown && !loopN()) cineTruth(def); else cineVs(def); B.say = { txt: def.line, t: 3.5 }; sfx(140, 0.5, 'sawtooth', 0.07, 200); noise(0.3, 0.12); }
     return;
   }
   const homeY = def.mid ? 120 : 130;
@@ -2286,7 +2310,7 @@ function updateBoss(B, dt) {
   if (!B.popped && B.hp > 0 && B.hp < B.max * 0.5) popBoss(B);
   if (B.rush) { updateRush(B, dt); if (B.hp <= 0) bossKilled(B); return; }
   { const tx = W / 2 + Math.sin(B.t * 0.6) * 90, ty = homeY + Math.sin(B.t * 1.1) * 14; if (B.back > 0) { B.back -= dt; const k = Math.min(1, dt * 6); B.x += (tx - B.x) * k; B.y += (ty - B.y) * k; } else { B.x = tx; B.y = ty; } }
-  if (!def.mid) { B.spT = (B.spT ?? 6) - dt; if (B.spT <= 0 && B.hp > 0) { bossSpecial(B); B.spT = B.raged ? 8 : 10; B.ft = Math.max(B.ft, 2.2); } }
+  if (!soft) { B.spT = (B.spT ?? 6) - dt; if (B.spT <= 0 && B.hp > 0) { bossSpecial(B); B.spT = B.raged ? 8 : 10; B.ft = Math.max(B.ft, 2.2); } }
   B.sayT -= dt; if (B.say) { B.say.t -= dt; if (B.say.t <= 0) B.say = null; }
   if (B.sayT <= 0) { B.say = { txt: pick(def.lines || BOSSLINES), t: 2.4 }; B.sayT = rnd(4, 7); }
   if (def.mid) {
@@ -2294,29 +2318,29 @@ function updateBoss(B, dt) {
     if (B.life <= 0) { B.leaving = true; B.say = { txt: def.escTxt, t: 3 }; g.eb.length = 0; return; }
   }
   B.patT -= dt;
-  const hpRate = B.hp / B.max, rage = DF().rage2 ? (hpRate < 0.25 ? (def.mid ? 1.3 : 1.55) : hpRate < 0.5 ? (def.mid ? 1.15 : 1.3) : 1) : (hpRate < 0.35 ? (def.mid ? 1.1 : 1.25) : 1);
+  const hpRate = B.hp / B.max, rage = DF().rage2 ? (hpRate < 0.25 ? (soft ? 1.3 : 1.55) : hpRate < 0.5 ? (soft ? 1.15 : 1.3) : 1) : (hpRate < 0.35 ? (soft ? 1.1 : 1.25) : 1);
   if (B.patT <= 0) {
     const ps = def.pats.filter(p => p !== B.pat);
     B.pat = pick(ps.length ? ps : def.pats); B.patT = 3.6; B.ft = 0.4; B.sub = 0; B.ang = rnd(0, 6.28);
-    if (!def.mid && hpRate < DF().rageAt && !B.raged) {
-      B.raged = true; bulletsToCoins(); B.say = { txt: def.key === 'kaicho' ? 'わしを怒らせたな…' : 'もういい、全部俺がやる！', t: 2.5 };
+    if (!soft && hpRate < DF().rageAt && !B.raged) {
+      B.raged = true; bulletsToCoins(); B.say = { txt: def.strong ? '……もう知らない' : def.key === 'kaicho' ? 'わしを怒らせたな…' : 'もういい、全部俺がやる！', t: 2.5 };
       g.cutin = { def, t: 1.6, max: 1.6, rage: true }; g.shake = 0.5; sfx(110, 0.6, 'sawtooth', 0.08, 300);
     }
-    if (DF().rage2 && !def.mid && hpRate < 0.25 && !B.raged2) {
-      B.raged2 = true; B.say = { txt: '…ここからが本番だ', t: 2.5 }; g.banner = { txt: '最終警告', sub: def.name + 'が限界を超えた', t: 1.6 }; g.shake = 0.7; sfx(80, 0.8, 'sawtooth', 0.09, 200);
+    if (DF().rage2 && !soft && hpRate < 0.25 && !B.raged2) {
+      B.raged2 = true; B.say = { txt: def.strong ? '（無言）' : '…ここからが本番だ', t: 2.5 }; g.banner = { txt: '最終警告', sub: def.name + 'が限界を超えた', t: 1.6 }; g.shake = 0.7; sfx(80, 0.8, 'sawtooth', 0.09, 200);
     }
   }
   const dd = Math.round(LV()), W2 = def.words || BOSSW;
-  G.spdBoost = def.mid ? DF().midSpd : DF().spd;
+  G.spdBoost = soft ? DF().midSpd : DF().spd;
   // 弾幕の最中も自機を狙った3方向弾を混ぜる
   B.aimT = (B.aimT ?? 1.5) - dt;
-  if (B.aimT <= 0) { fan(B.x, B.y, aim(B.x, B.y), 3, 0.22, 175, { col: 'red', r: 4.5 }); B.aimT = (def.mid ? DF().midAim : DF().aim) / rage; }
+  if (B.aimT <= 0) { fan(B.x, B.y, aim(B.x, B.y), 3, 0.22, 175, { col: 'red', r: 4.5 }); B.aimT = (soft ? DF().midAim : DF().aim) / rage; }
   // 罠アイテムを投げつける
   B.dumpT = (B.dumpT ?? rnd(DF().dumpMin - 1, DF().dumpMax - 1)) - dt;
   if (B.dumpT <= 0) {
     const n = def.mid ? 1 : DF().dumpN;
-    for (let i = 0; i < n; i++) g.items.push({ type: Math.random() < 0.3 ? 'mystery' : pick(['overwork', 'nomikai', 'karai']), x: B.x, y: B.y + 20, vx: (G.player.x - B.x) * 0.35 + rnd(-40, 40), vy: 95 });
-    B.say = { txt: pick(['これもお願い！', 'ついでにこれも', '君にしか頼めない', 'よろしく！']), t: 1.8 }; B.dumpT = rnd(DF().dumpMin, DF().dumpMax);
+    for (let i = 0; i < n; i++) g.items.push({ type: def.strong ? 'karai' : Math.random() < 0.3 ? 'mystery' : pick(['overwork', 'nomikai', 'karai']), x: B.x, y: B.y + 20, vx: (G.player.x - B.x) * 0.35 + rnd(-40, 40), vy: 95 });
+    B.say = { txt: def.strong ? '残さず食べてね' : pick(['これもお願い！', 'ついでにこれも', '君にしか頼めない', 'よろしく！']), t: 1.8 }; B.dumpT = rnd(DF().dumpMin, DF().dumpMax);
   }
   B.ft -= dt;
   if (B.pat && B.ft <= 0 && B.patT > 0.5) {
@@ -2351,6 +2375,29 @@ function updateBoss(B, dt) {
         fan(B.x, B.y, aim(B.x, B.y) + rnd(-0.1, 0.1), dn(3 + Math.min(2, dd)), 0.3 * (DF().dens || 1), 190, { col: 'red', r: 3.5 });
         if (B.sub++ % 4 === 0) fire(B.x, B.y, aim(B.x, B.y), 130, { txt: pick(W2), col: 'red' });
         B.ft = 0.13; break;
+      case 'pan':
+        // フライパン：いったん止まってから、こちらへ飛んでくる。壁でもはね返る
+        fan(B.x, B.y, Math.PI / 2 + Math.sin(B.sub * 1.3) * 0.4, 4 + (diff === 'hard' ? 2 : 0), 2.5, 270, { pan: 1.5, r: 11, acc: -330, min: 22, turn: 190, bounce: 1 });
+        ring(B.x, B.y, dn(22), B.sub * 0.17, 95, { col: 'yellow', r: 3.5 }); ring(B.x, B.y, dn(14), -B.sub * 0.21, 130, { col: 'pink', r: 3.5 });
+        sfx(900, 0.12, 'square', 0.03, -300); B.sub++; B.ft = 0.75 / rage; break;
+      case 'msg': {
+        // メッセージ連投：左右から吹き出しが流れこみ、途中で弾にはじける
+        const L = B.sub % 2; fire(L ? 10 : W - 10, rnd(80, 300), L ? rnd(0.15, 0.75) : Math.PI - rnd(0.15, 0.75), 115, { txt: pick(W2), bub: L ? 1 : 2, col: 'pink', split: B.sub % 3 ? 0 : dn(7) });
+        fire(rnd(20, W - 20), 60, Math.PI / 2 + rnd(-0.12, 0.12), rnd(95, 135), { txt: pick(W2), bub: 1 + B.sub % 2, col: 'pink' });
+        if (B.sub % 5 === 0) ring(B.x, B.y, dn(18), B.sub * 0.11, 100, { col: 'pink', r: 3.5 });
+        if (B.sub++ % 6 === 0) sfx(1320, 0.06, 'sine', 0.04); B.ft = 0.15 / rage; break;
+      }
+      case 'unread':
+        // 未読がたまっていく：回る輪と、狙ってくる吹き出し
+        ring(B.x, B.y, dn(24), B.ang, 120, { col: 'red', r: 4, av: B.sub % 2 ? 0.5 : -0.5 });
+        if (B.sub % 2) fire(B.x, B.y, aim(B.x, B.y), 130, { txt: '未読' + (B.sub * 11 + 12) + '件', bub: 1, col: 'pink', home: 0.8 });
+        B.sub++; B.ang += 0.19; B.ft = 0.34 / rage; break;
+      case 'panmsg':
+        // フライパンとメッセージの同時攻撃
+        fire(rnd(20, W - 20), 60, Math.PI / 2 + rnd(-0.1, 0.1), 115, { txt: pick(W2), bub: 1 + B.sub % 2, col: 'pink' });
+        if (B.sub % 3 === 0) fire(B.x, B.y, aim(B.x, B.y) + rnd(-0.35, 0.35), 180, { pan: 1.5, r: 11, bounce: 2 });
+        if (B.sub % 4 === 0) ring(B.x, B.y, dn(20), B.sub * 0.13, 105, { col: 'purple', r: 3.5 });
+        B.sub++; B.ft = 0.2 / rage; break;
       case 'money': {
         // 会長：金の花びら＋鶴の一声
         ring(B.x, B.y, dn(24), B.ang, 250, { col: 'yellow', acc: -340, min: 18, turn: 150, r: 4 });
@@ -2367,15 +2414,21 @@ function updateBoss(B, dt) {
 }
 
 // ===== 月末のボスの必殺技 =====
-const SPECIAL = { kacho: ['5分だけ会議', 'circle'], bucho: ['例の件の壁', 'wall'], torishimari: ['想定問答100問', 'wall'], keiri: ['領収書スキャン', 'laser'], honbu: ['根性の突撃', 'charge'], jinji: ['逃げられない面談', 'circle'], kansa: ['証跡ビーム', 'laser'], senmu: ['社長の代わりに突撃', 'charge'], shachoBonen: ['輪になって乾杯', 'circle'], fukusha: ['あいさつ回り突撃', 'charge'], cfo: ['レーザーポインター', 'laser'], shacho: ['全社一丸突撃', 'charge'], kaicho: ['鶴の一声', 'all'] };
+const SPECIAL = { kacho: ['5分だけ会議', 'circle'], bucho: ['例の件の壁', 'wall'], torishimari: ['想定問答100問', 'wall'], keiri: ['領収書スキャン', 'laser'], honbu: ['根性の突撃', 'charge'], jinji: ['逃げられない面談', 'circle'], kansa: ['証跡ビーム', 'laser'], senmu: ['社長の代わりに突撃', 'charge'], shachoBonen: ['輪になって乾杯', 'circle'], fukusha: ['あいさつ回り突撃', 'charge'], cfo: ['レーザーポインター', 'laser'], shacho: ['全社一丸突撃', 'charge'], kaicho: ['鶴の一声', 'all'], wife: ['', 'wife'] };
+const WIFE_SP = [['フライパン乱舞', 'pans'], ['長文メッセージ', 'wall'], ['フライパン突撃', 'charge'], ['既読まで逃がさない', 'circle']];
 function bossSpecial(B) {
-  const g = G, P = g.player, [name, type] = SPECIAL[B.def.key];
+  const g = G, P = g.player, [name, type] = B.def.strong ? WIFE_SP[(B.wn = (B.wn ?? -1) + 1) % 4] : SPECIAL[B.def.key];
   const k = type === 'all' ? ['circle', 'laser', 'wall', 'charge'][(B.spN = (B.spN || 0) + 1) % 4] : type;
   g.milestone = { txt: name, sub: '― ' + B.def.name + 'の必殺技 ―', t: 1.5, foe: true }; sfx(160, 0.5, 'sawtooth', 0.07, 260);
   if (k === 'circle') for (let w = 0; w < (LV() >= 2 ? 2 : 1); w++) later(0.6 + w * 1.1, () => {
     // 自機を囲む輪が縮む。1か所だけ開いている
     if (B.dying || g.boss !== B) return; const gap = rnd(0, 6.283), n = dn(16 + LV() * 2), x = P.x, y = P.y;
     for (let i = 0; i < n; i++) { const a = gap + 0.55 + i / (n - 1) * (6.283 - 1.1); g.eb.push({ x: x + Math.cos(a) * 150, y: y + Math.sin(a) * 150, vx: -Math.cos(a) * 58, vy: -Math.sin(a) * 58, r: 4.5, col: 'red', acc: 0, min: 0, t: 0, turn: 0, gz: 0, wave: 0, av: 0, home: 0, split: 0, bounce: 0 }); }
+  });
+  // 左右からフライパンが続けて横切る。高さは先に赤い線で知らせる
+  if (k === 'pans') for (let w = 0; w < 6; w++) later(0.3 + w * 0.45, () => {
+    if (B.dying || g.boss !== B) return; const y = w % 2 ? clamp(P.y, 220, H - 60) : rnd(260, H - 80), L = w % 2 ? 1 : -1; (g.lanes ||= []).push({ y, t: 0.6 }); sfx(1200, 0.08, 'square', 0.03);
+    later(0.6, () => { if (!B.dying && g.boss === B) for (let i = 0; i < 2; i++) fire(L > 0 ? -10 - i * 18 : W + 10 + i * 18, y, L > 0 ? 0 : Math.PI, 300, { pan: 1.7, r: 12 }); });
   });
   if (k === 'wall') { let c = rnd(80, W - 80); for (let w = 0; w < 3 + Math.round(LV() / 2); w++) later(0.6 + w * 0.8, () => {
     // 横一列の壁が続けて落ちてくる。すき間は少しずつずれる
@@ -2398,9 +2451,9 @@ function updateRush(B, dt) {
 }
 function popBoss(B) {
   const g = G, k = B.def.key, d = POP[k]; B.popped = true;
-  g.props.push({ pix: d.pix, sx: 0, sy: 0, sw: 24, sh: 24, k: B.def.mid ? 2 : 3, x: B.x, y: B.y, vx: pick([-1, 1]) * rnd(60, 110), vy: -330, rot: 0, vr: rnd(-7, 7), t: 0 });
-  addText(clamp(B.x, 90, W - 90), B.y + 62, d.name + 'が飛んだ！！', '#ffd84a', 18, 1.8); g.slow = Math.max(g.slow, 0.5); g.shake = Math.max(g.shake, 0.4); sfx(500, 0.5, 'sine', 0.07, 900);
-  later(1, () => { if (g.boss === B && !B.dying) B.say = { txt: pick(['…見なかったことにして', '今の、見た？', '返して…']), t: 2 }; });
+  g.props.push({ pix: d.pix, sx: 0, sy: 0, sw: 24, sh: 24, k: B.def.mid && !B.def.strong ? 2 : 3, x: B.x, y: B.y, vx: pick([-1, 1]) * rnd(60, 110), vy: -330, rot: 0, vr: rnd(-7, 7), t: 0 });
+  addText(clamp(B.x, 90, W - 90), B.y + 62, d.name + (B.def.strong ? 'が消えた……' : 'が飛んだ！！'), '#ffd84a', 18, 1.8); g.slow = Math.max(g.slow, 0.5); g.shake = Math.max(g.shake, 0.4); sfx(500, 0.5, 'sine', 0.07, 900);
+  later(1, () => { if (g.boss === B && !B.dying) B.say = { txt: B.def.strong ? '怒ってないよ？' : pick(['…見なかったことにして', '今の、見た？', '返して…']), t: 2 }; });
 }
 // 絵をばらばらにして飛ばす
 function shatter(pix, x, y, k, n = 4) {
@@ -2412,13 +2465,14 @@ function bossKilled(B) {
   B.dying = true;
   bulletsToCoins();
   coinBurst(B.x, B.y, def.mid ? 25 : 45);
-  g.eb.length = 0; g.lz = []; g.en.forEach(e => { e.hp = 0; e.guard = 0; });
+  g.eb.length = 0; g.lz = []; g.lanes = []; g.en.forEach(e => { e.hp = 0; e.guard = 0; });
   g.shake = 1; g.flash = 0.8; g.slow = 1.3;
   if (def.mid) cineGag(def, facePix(B)); else cineFinish(def, facePix(B));
   for (let i = 0; i < 5; i++) later(i * 0.2, () => { burst(B.x + rnd(-34, 34), B.y + rnd(-34, 34), 30, ['#fff', '#ffd84a', '#ff7a9a', '#7ac8ff']); noise(0.3, 0.14); });
   if (def.mid) {
-    B.say = { txt: def.key === 'client' ? 'その条件でお願いします！' : '…今日のところは勘弁してやる', t: 2.2 };
+    B.say = { txt: def.strong ? '…お弁当、忘れてたよ' : def.key === 'client' ? 'その条件でお願いします！' : '…今日のところは勘弁してやる', t: 2.2 };
     g.score += def.bonus;
+    if (def.strong) { g.mental = g.maxMental; g.bombs++; }
     g.items.push({ type: "kohai", x: B.x, y: B.y });
     if (g.day === 6) g.items.push({ type: 'life', x: clamp(B.x + 40, 30, W - 30), y: B.y });
     g.midResult = { ok: true, txt: def.stamp + '　+' + yen(def.bonus) };
@@ -2663,7 +2717,7 @@ function drawPlay() {
   }
   const B = g.boss;
   if (B && B.wait <= 0) {
-    const def = B.def, sz = def.mid ? 48 : 72;
+    const def = B.def, sz = def.mid && !def.strong ? 48 : 72;
     ctx.save();
     if (B.dying) ctx.globalAlpha = Math.max(0, 1 - B.t * 0) * (Math.floor(bgT * 20) % 2 ? 0.5 : 1);
     const gl = ctx.createRadialGradient(B.x, B.y, 5, B.x, B.y, sz * 1.15);
@@ -2671,7 +2725,7 @@ function drawPlay() {
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(B.x, B.y, sz * 1.15, 0, 7); ctx.fill();
     if (B.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(B.x, B.y, sz * 0.62, 0, 7); ctx.fill(); }
     if (B.rush && B.rush.t < 1.1) { ctx.fillStyle = 'rgba(255,40,40,' + (0.22 + Math.sin(bgT * 22) * 0.1) + ')'; ctx.fillRect(B.x - 34, B.y, 68, H); }
-    if (!(B.dying && def.mid)) blitPix(facePix(B), B.x + (B.raged ? rnd(-1.5, 1.5) : 0), B.y, def.mid ? 2 : 3);
+    if (!(B.dying && def.mid)) blitPix(facePix(B), B.x + (B.raged ? rnd(-1.5, 1.5) : 0), B.y, def.mid && !def.strong ? 2 : 3);
     if (def.key === "client") blitPix(ENEMY_PIX.deal, B.x - 30, B.y + 22, 1);
     ctx.restore();
     if (B.say) {
@@ -2745,8 +2799,11 @@ function drawPlay() {
     if (l.t < 1) { ctx.fillStyle = 'rgba(255,40,60,' + (Math.floor(l.t * 14) % 2 ? 0.55 : 0.25) + ')'; ctx.fillRect(l.x - 1, l.y, 2, H); ctx.fillStyle = 'rgba(255,40,60,0.1)'; ctx.fillRect(l.x - 9, l.y, 18, H); drawText(g.boss ? '狙い撃ち' : '監視中', clamp(l.x, 24, W - 24), l.y + 30, 10, '#ff8fa8'); }
     else { const w = 9 * Math.min(1, (1.5 - l.t) * 6); ctx.fillStyle = 'rgba(255,50,70,0.55)'; ctx.fillRect(l.x - w - 3, l.y, w * 2 + 6, H); ctx.fillStyle = '#fff0f0'; ctx.fillRect(l.x - w * 0.5, l.y, w, H); }
   }
+  if (g.lanes) { for (const l of g.lanes) { ctx.fillStyle = 'rgba(255,40,80,' + (0.15 + 0.2 * (Math.floor(bgT * 14) % 2)) + ')'; ctx.fillRect(0, l.y - 12, W, 24); } }
   for (const b of g.eb) {
-    if (b.txt) blit(wordSprite(b.txt, b.col), b.x, b.y);
+    if (b.pan) { ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.t * 11); blitPix(panPix, 4, 4, b.pan); ctx.restore(); }
+    else if (b.bub) blit(bubbleSprite(b.txt, b.bub), b.x, b.y);
+    else if (b.txt) blit(wordSprite(b.txt, b.col), b.x, b.y);
     else blit(orbSprite(b.col, b.r), b.x, b.y);
   }
   for (const f of g.fx) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.col; ctx.fillRect(f.x - f.sz / 2, f.y - f.sz / 2, f.sz, f.sz); }
@@ -2821,8 +2878,8 @@ function drawPlay() {
 function drawWarn(w) {
   const mid = w.def.mid, a = 0.5 + Math.sin(bgT * 12) * 0.25;
   ctx.fillStyle = mid ? `rgba(0,120,255,${a * 0.25})` : `rgba(255,0,40,${a * 0.3})`; ctx.fillRect(0, 0, W, H);
-  const col = mid ? '#2f8bff' : '#ff2040';
-  const msg = mid ? '　来客です　VISITOR　来客です　VISITOR' : '　WARNING　緊急招集　WARNING　緊急招集';
+  const col = w.def.strong ? '#e5306a' : mid ? '#2f8bff' : '#ff2040';
+  const msg = mid ? w.def.strong ? '　最強　WARNING　最強　WARNING　最強　' : '　来客です　VISITOR　来客です　VISITOR' : '　WARNING　緊急招集　WARNING　緊急招集';
   for (const [y, dir] of [[214, 1], [376, -1]]) {
     ctx.fillStyle = col; ctx.fillRect(0, y, W, 28);
     ctx.save(); ctx.beginPath(); ctx.rect(0, y, W, 28); ctx.clip();
