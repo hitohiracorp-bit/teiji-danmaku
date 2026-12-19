@@ -609,11 +609,15 @@ if (ADS_CLIENT && /^https?:/.test(location.protocol)) {
   document.head.appendChild(sc);
   adBreak({ preloadAdBreaks: 'on', sound: 'on' });
 }
+// スマホアプリ版の広告と買い切り。Web版には無い（window.TEIJI_STORE は アプリの native.js が作る）
+const STORE = window.TEIJI_STORE || null;
+if (STORE) STORE.onBusy = b => { adMute = b; };
 const adHooks = { beforeAd() { adMute = true; }, afterAd() { adMute = false; } };
 // 区切りで出す広告（間隔は広告側で調整される）
-function adNext(name) { if (ADS_CLIENT) adBreak({ type: 'next', name, ...adHooks }); }
+function adNext(name) { if (STORE) { STORE.next(name); return; } if (ADS_CLIENT) adBreak({ type: 'next', name, ...adHooks }); }
 // 見ると得をする広告。出せるときだけ G.rewardAd に「見る」関数が入る
 function offerReward() {
+  if (STORE) { if (G && STORE.canReward()) { const g = G; g.rewardAd = async () => { if (g.rewardWait) return; g.rewardWait = true; const ok = await STORE.reward(); g.rewardWait = false; if (G !== g || scene !== 'over') return; if (ok) retryMonth(true); else if (!STORE.canReward()) g.rewardAd = null; }; } return; }
   if (!ADS_CLIENT || !G) return;
   G.rewardAd = null;
   adBreak({ type: 'reward', name: 'retry-keep-money', ...adHooks,
@@ -622,11 +626,39 @@ function offerReward() {
     adDismissed() { if (G) G.rewardAd = null; },
     adBreakDone() { if (G && G.rewardOk) { G.rewardOk = false; G.rewardAd = null; retryMonth(true); } } });
 }
+// 月末のボーナス（アプリ版だけ）。その月に役立つものを1つだけ提案する。1UPは難しさが変わるので入れない
+const BONUS = {
+  money: { name: '臨時賞与', ic: '💰', txt: b => '今月の稼ぎの半分 +' + yen(b.amt), ok: () => true,
+    give(g, b) { const to = g.score + b.amt; g.score = to * 2; g.score = to; } },   // 約束した額ちょうどにする（増やすときは±3%ぶれるため、上げてから下げる）
+  gift: { name: '役員の差し入れ', ic: '☕', txt: () => '武器レベル+1・メンタル全回復', ok: g => g.day < 11 && g.power < 4,
+    give(g) { g.power++; g.mental = g.maxMental; } },
+  kohai: { name: '応援要請', ic: '🙋', txt: () => '後輩が1人配属', ok: g => g.day < 11 && g.opts < 3, give() { promoPerk(2); } },
+};
+function offerBonus() {
+  G.bonus = null; if (!STORE) return;
+  STORE.canReward();   // まだなら読み込みを始める
+  const kinds = ['money', 'gift', 'kohai'], k = [0, 1, 2].map(i => kinds[(G.day + i) % 3]).find(k => BONUS[k].ok(G));
+  G.bonus = { k, amt: Math.max(0, Math.floor((G.score - G.startScore) / 2)), got: false, wait: false };
+}
+const bonusOn = () => !!(STORE && G.bonus && (G.bonus.got || G.bonus.wait || STORE.rewardReady()));
+async function takeBonus() {
+  const g = G, b = g.bonus; if (b.got || b.wait) return; b.wait = true;
+  const ok = await STORE.reward(); b.wait = false;
+  if (!ok || G !== g || g.bonus !== b || scene !== 'dayclear') return;
+  BONUS[b.k].give(g, b); b.got = true; sfx(880, 0.1, 'square', 0.05); sfx(1320, 0.25, 'sine', 0.07);
+}
+function drawBonus() {
+  const b = G.bonus, B = BONUS[b.k];
+  ctx.fillStyle = b.got ? 'rgba(30,70,50,0.95)' : '#ffd84a'; roundRect(ctx, 30, 544, W - 60, 60, 12); ctx.fill();
+  const c = b.got ? '#9dffb0' : '#2a1c00'; drawEmo(B.ic, 58, 574, 26);
+  drawText(b.got ? B.name + 'を受け取りました' : (STORE.adFree ? '購入特典：' : '広告を見て ') + B.name + 'をもらう', 82, 564, 14, c, 'left', true, false);
+  drawText(B.txt(b), 82, 586, 11.5, c, 'left', false, false);
+}
 // ホームに追加（Android の Chrome など）
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; });
 addEventListener('appinstalled', () => { installEv = null; });
-if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/claude/.test(location.hostname)) {
+if (!STORE && 'serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/claude/.test(location.hostname)) {
   addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { }); });
 }
 function initAudio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } } if (AC && AC.state === 'suspended') AC.resume(); }
@@ -875,6 +907,20 @@ function newGame() {
   moneyProp(G);
   startDay(); cinePrologue();
 }
+// ===== セーブ。月のはじめに残し、つづきはその月の最初から。4月の最初は残さない（前の続きを消さないため） =====
+const SAVE_KEYS = ['year', 'yearScore', 'day', 'score', 'mental', 'maxMental', 'power', 'bombs', 'maxCombo', 'combo', 'graze', 'rank', 'opts', 'khp', 'kinv', 'kcur', 'kjob', 'kft', 'kLost', 'lives', 'ext', 'weapon', 'speedLv', 'barrier'];
+let savedRun = null;
+try { const d = JSON.parse(LS.get('kusoge3_save')); if (d && d.v === 1 && DIFFS[d.diff] && DAYS[d.g.day] && d.g.year >= 1 && isFinite(d.g.score)) savedRun = d; } catch (e) { }
+function saveRun(st) {
+  if (!(G.day > 0 || G.year > 1)) return;
+  const g = {}; for (const k of SAVE_KEYS) g[k] = G[k];
+  savedRun = JSON.parse(JSON.stringify({ v: 1, st, diff, g })); LS.set('kusoge3_save', JSON.stringify(savedRun));
+}
+function continueRun() {
+  const d = JSON.parse(JSON.stringify(savedRun)); diff = d.diff; G = d.g; moneyProp(G);
+  if (d.st === 'over') retryMonth(false); else if (d.st === 'next') nextYear(); else startDay();
+  sfx(660, 0.1, 'square', 0.05); sfx(990, 0.15, 'square', 0.04);
+}
 function startDay() {
   const types = ['survey', 'allmail', 'update', 'pressure'].sort(() => Math.random() - 0.5);
   Object.assign(G, {
@@ -885,7 +931,7 @@ function startDay() {
     ev: null, mailQ: 0, energyT: 0, combo: G.combo || 0, comboT: HIT_KEEP, bigAt: G.day || loopN() ? [0.1, 0.6] : [0.6], dayKills: 0, dayHits: 0, dayGraze: 0, covered: false, quitters: [], props: [], lanes: [], lz: [], zaps: [], pup: null, shake: 0, flash: 0, hurt: 0, slow: 0, dark: 0,
     warn: null, cutin: null, stamp: null, milestone: null, chingT: 0, grazeT: 0, startScore: G.score,
   });
-  scene = 'play'; sceneT = 0; cineMonth();
+  scene = 'play'; sceneT = 0; saveRun('play'); cineMonth();
 }
 function D() { return DAYS[G.day]; }
 function optTrail(i) { const t = G.trail, k = Math.min((i + 1) * 11, t.length - 1); return k >= 0 ? t[k] : G.player; }
@@ -1058,6 +1104,13 @@ addEventListener('keydown', e => {
   else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyZ' || e.code === 'Digit1') tapScreen(W / 2, 9999);
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+// 戻るボタン（Android）。ゲームの中で使ったら true、タイトルなら false（アプリを閉じる）
+function appBack() {
+  if (scene === 'title') return false;
+  if (scene === 'play') scene = 'pause'; else if (scene === 'pause' || scene === 'over') { scene = 'title'; sceneT = 0; }
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (scene === 'play') scene = 'pause'; if (AC && AC.state === 'running') AC.suspend(); } else if (AC && AC.state !== 'running') AC.resume().catch(() => { }); });
 addEventListener('blur', () => { if (scene === 'play') scene = 'pause'; for (const k in keys) keys[k] = false; ptrs.clear(); });
 
 function isFocus() {
@@ -1071,6 +1124,8 @@ function tapScreen(x, y) {
   if (sceneT < 0.6) return;
   if (scene === 'title') {
     if (inBtn(BTN.mute, x, y)) { muted = !muted; LS.set('kusoge3_mute', muted ? '1' : '0'); return; }
+    if (STORE && inBtn(BTN.install, x, y)) { STORE.open(); return; }
+    if (savedRun && y >= 508 && y <= 562 && x > 30 && x < W - 30) { continueRun(); return; }
     if (installEv && inBtn(BTN.install, x, y)) { installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; }); return; }
     let pickD = null;
     if (y >= 568 && y <= 624) pickD = x < W / 2 ? 'normal' : 'hard';
@@ -1078,10 +1133,11 @@ function tapScreen(x, y) {
     if (!pickD) return;
     diff = pickD;
     newGame(); sfx(660, 0.1, 'square', 0.05); sfx(990, 0.15, 'square', 0.04);
-  } else if (scene === 'pause') { scene = 'play'; }
+  } else if (scene === 'pause') { if (y >= 372 && y <= 424 && x > 60 && x < W - 60) { scene = 'title'; sceneT = 0; } else scene = 'play'; }
   else if (scene === 'dayclear') {
+    if (bonusOn() && y >= 538 && y <= 610) { takeBonus(); return; }
     G.day++;
-    if (G.day >= DAYS.length) { finishGame(); startRoll(); } else { if (G.day % 3 === 0) adNext('month-' + G.day); startDay(); }
+    if (G.day >= DAYS.length) { finishGame(); G.day = DAYS.length - 1; saveRun('next'); G.day = DAYS.length; startRoll(); } else { if (G.day % 3 === 0) adNext('month-' + G.day); startDay(); }
   } else if (scene === 'over') {
     if (y >= 465 && y <= 525) { scene = 'title'; sceneT = 0; return; }
     if (G.rewardAd && y >= 548 && y <= 598) { G.rewardAd(); return; }
@@ -2135,7 +2191,7 @@ function playerHit(msg) {
   if (g.power > 1) g.power--;
   if (g.opts > 0) { const i = g.opts - 1; later(0.25, () => { if (G === g && g.opts > i) { g.kinv[i] = 0; kohaiHit(i, '先輩のミスで連帯責任…'); } }); }
   if (g.mental <= 0 && g.lives > 1) { revive(); return; }
-  if (g.mental <= 0) { g.lives = 0; g.homeOver = null; scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); offerReward(); }
+  if (g.mental <= 0) { g.lives = 0; g.homeOver = null; scene = 'over'; sceneT = 0; g.overMsg = pick(OVERMSG); finishGame(); saveRun('over'); offerReward(); }
 }
 
 // 後輩が弾を受ける
@@ -2504,6 +2560,7 @@ function calcClear() {
   g.clear = { ot, teiji: Math.max(0, 6000 - ot * 50), mentalB: g.mental * 800, noHit: g.dayHits === 0 ? 5000 : 0 };
   g.score += g.clear.teiji + g.clear.mentalB + g.clear.noHit;
   g.mental = Math.min(g.maxMental, g.mental + 1);
+  offerBonus();
 }
 
 // ===== エンディングの花火 =====
@@ -3010,7 +3067,13 @@ function drawTitle() {
   slamText(sceneT, 1, '定時は、奪い取れ。', W / 2, 186, 21, '#fff', '#0a0c18');
   panel(354, 214);
   const L = ['君は企業戦士。4月から3月までの1年を戦い抜け。', '月の途中に商談先とクレーマー、月末には上司。', '年度末の決算に待つのは…？　そして4月はまた来る', '● ドラッグで移動（ハンコは自動で押す）', '● 🎯集中を押している間：遅く動いてレーザー', '● 🏝️有給：画面の弾を全部消す', '● 弾にかするとお金が入る', '● 武器5種（レーザー砲も）・👟速さ・🎧バリア', '● 置き物は壊すと中身が出る／赤く光る物は罠', '● 後輩は最大3人。職種ごとに違う弾で援護する', '● 2機スタート。👔か稼ぎ（1億円〜）で1UP'];
+  if (savedRun) L.length = 7;
   L.forEach((l, i) => drawText(l, 34, 370 + i * 18.6, 11, i < 3 ? '#ffe9a8' : '#dfe6ff', 'left', false, false));
+  if (savedRun) {
+    ctx.fillStyle = '#ffd84a'; roundRect(ctx, 34, 510, W - 68, 50, 10); ctx.fill();
+    drawText('つづきから　' + (savedRun.g.year > 1 && savedRun.st !== 'next' ? savedRun.g.year + '周目 ' : '') + (savedRun.st === 'next' ? savedRun.g.year + 1 + '周目の4月' : DAYS[savedRun.g.day].name), W / 2, 528, 16, '#2a1c00', 'center', true, false);
+    drawText(DIFFS[savedRun.diff].name + '　稼ぎ ' + yen(savedRun.g.score) + (savedRun.st === 'over' ? '（半分になる）' : ''), W / 2, 548, 11, '#5a4000', 'center', true, false);
+  }
   for (const [k, bx] of [['normal', 22], ['hard', W / 2 + 4]]) {
     const d = DIFFS[k], bw = W / 2 - 26;
     ctx.fillStyle = d.col; roundRect(ctx, bx, 572, bw, 50, 10); ctx.fill();
@@ -3018,9 +3081,10 @@ function drawTitle() {
     drawText(d.name + '（' + d.sub + '）', bx + bw / 2, 590, 15, '#fff', 'center', true, false);
     drawText('最高 ' + yen(hiOf(k)), bx + bw / 2, 610, 10, 'rgba(255,255,255,0.85)', 'center', true, false);
   }
-  drawText('PC：1＝ふつう 2＝大弾幕 ／ 矢印移動・Shift集中・X有給', W / 2, 633, 9, '#6f7fa8', 'center', false, false);
+  if (!STORE) drawText('PC：1＝ふつう 2＝大弾幕 ／ 矢印移動・Shift集中・X有給', W / 2, 633, 9, '#6f7fa8', 'center', false, false);
   drawEmo(muted ? '🔇' : '🔊', BTN.mute.x, BTN.mute.y, 20);
-  if (installEv) { drawEmo('📲', BTN.install.x, BTN.install.y - 4, 18); drawText('ホームに追加', BTN.install.x + 8, BTN.install.y + 16, 8, '#9fb4e8'); }
+  if (STORE) { drawEmo('🛒', BTN.install.x, BTN.install.y - 4, 18); drawText(STORE.adFree ? 'アプリ情報' : '広告を消す', BTN.install.x + 8, BTN.install.y + 16, 8, '#9fb4e8'); }
+  else if (installEv) { drawEmo('📲', BTN.install.x, BTN.install.y - 4, 18); drawText('ホームに追加', BTN.install.x + 8, BTN.install.y + 16, 8, '#9fb4e8'); }
 }
 
 function drawDayClear() {
@@ -3033,7 +3097,7 @@ function drawDayClear() {
   const rows = [['処理した案件', g.dayKills + '件'], ['最大HIT', g.maxCombo + ' HIT'], ['かすり', g.dayGraze + '回'], ['来客対応', mr ? mr.txt : '—'], ['定時ボーナス', '+' + yen(c.teiji)], ['メンタル残りボーナス', '+' + yen(c.mentalB)], ['ノーミス手当', c.noHit ? '+' + yen(c.noHit) : '—'], ['残業代', '0円（みなし残業）'], ["今月の稼ぎ", '+' + yen(g.score - g.startScore)]];
   rows.forEach((r, i) => { drawText(r[0], 40, 222 + i * 26, 12.5, '#dfe6ff', 'left', false, false); drawText(r[1], W - 40, 222 + i * 26, 13, i === 7 || (i === 3 && mr && !mr.ok) ? '#ff8fa8' : i === 3 ? '#ffd84a' : '#fff', 'right', true, false); });
   drawText('（帰りにコンビニでメンタル+1）', W / 2, 466, 11, '#9dffb0', 'center', false, false);
-  drawPhone(548, homeMsg(), sceneT - 0.9);
+  const bo = bonusOn(); drawPhone(bo ? 66 : 548, homeMsg(), sceneT - 0.9); if (bo) drawBonus();
   if (blink() && sceneT > 0.6) drawText(G.day + 1 < DAYS.length ? '次回　' + epName(G.day + 1) + ' ▶' : 'タップして エンドロールへ', W / 2, 505, 16, '#fff');
 }
 function drawOverMsg() { drawPhone(92, G.homeOver ||= pick(HOME_OVER), sceneT - 1.2); }
@@ -3050,10 +3114,10 @@ function drawOver() {
   ctx.fillStyle = 'rgba(255,45,106,0.85)'; roundRect(ctx, 40, 400, W - 80, 50, 10); ctx.fill();
   drawText('この月からやり直す（お金が半分）', W / 2, 425, 13, '#fff', 'center', true, false);
   ctx.fillStyle = 'rgba(255,255,255,0.15)'; roundRect(ctx, 40, 470, W - 80, 50, 10); ctx.fill();
-  drawText('タイトルへ（4月から）', W / 2, 495, 13, '#fff', 'center', true, false);
+  drawText(savedRun && savedRun.st === 'over' && savedRun.g.day === g.day && savedRun.g.year === g.year ? 'タイトルへ（つづきは残る）' : 'タイトルへ（4月から）', W / 2, 495, 13, '#fff', 'center', true, false);
   if (g.rewardAd) {
     ctx.fillStyle = 'rgba(255,216,74,0.9)'; roundRect(ctx, 40, 550, W - 80, 46, 10); ctx.fill();
-    drawText('📺 広告を見て、お金を減らさずにやり直す', W / 2, 573, 12, '#3a2a00', 'center', true, false);
+    drawText(STORE && STORE.adFree ? '🎁 購入特典：お金を減らさずにやり直す' : '📺 広告を見て、お金を減らさずにやり直す', W / 2, 573, 12, '#3a2a00', 'center', true, false);
   }
 }
 function rankOf(s) {
@@ -3089,10 +3153,12 @@ function drawEnding() {
 function drawPlayFrozen() { drawPlay(); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, W, H); }
 function drawPause() {
   drawPlayFrozen();
-  panel(240, 150);
+  panel(240, 200);
   drawText('休憩中', W / 2, 280, 28, '#fff');
   drawText('（サボりではない）', W / 2, 312, 13, '#9fb4e8');
-  if (blink()) drawText('タップして業務に戻る', W / 2, 352, 14, '#ffd84a');
+  if (blink()) drawText('タップして業務に戻る', W / 2, 346, 14, '#ffd84a');
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; roundRect(ctx, 70, 374, W - 140, 48, 10); ctx.fill();
+  drawText('タイトルへ', W / 2, G.day > 0 || G.year > 1 ? 391 : 398, 14, '#fff', 'center', true, false); if (G.day > 0 || G.year > 1) drawText('つづきは、この月のはじめから', W / 2, 409, 10, '#9fb4e8', 'center', false, false);
 }
 
 // ===== ループ =====
@@ -3100,7 +3166,7 @@ let last = performance.now();
 function loop(now) {
   const dt = clamp((now - last) / 1000, 0, 0.033); last = now;
   try {
-    update(dt);
+    if (!(STORE && STORE.busy)) update(dt);
     ctx.setTransform(scale * DPR, 0, 0, scale * DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (scene === 'title') drawTitle();
